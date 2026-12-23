@@ -577,4 +577,44 @@ describe('WebSocket LiveHub (/ws)', () => {
     expect(getBallsSpy).toHaveBeenCalledTimes(1);
     expect(hub.getClientCount('demo')).toBe(0);
   });
+
+  it('pings responsive clients, terminates unresponsive clients, and clears heartbeat on close', async () => {
+    const heartbeatHub = new LiveHub({ heartbeatIntervalMs: 30 });
+    const heartbeatServer = http.createServer(createApp());
+    heartbeatHub.attach(heartbeatServer);
+    await new Promise<void>((resolve) => heartbeatServer.listen(0, '127.0.0.1', () => resolve()));
+
+    const addr = heartbeatServer.address();
+    if (!addr || typeof addr === 'string') {
+      throw new Error('Failed to bind heartbeat test server');
+    }
+    const wsUrl = `ws://127.0.0.1:${addr.port}/ws?matchId=demo&since=0`;
+
+    // Healthy client responds to ping with automatic pong
+    const healthyWs = new WebSocket(wsUrl);
+    let healthyPings = 0;
+    healthyWs.on('ping', () => {
+      healthyPings += 1;
+    });
+    await new Promise<void>((resolve) => healthyWs.once('open', () => resolve()));
+
+    // Unresponsive client suppresses pong
+    const staleWs = new WebSocket(wsUrl);
+    staleWs.pong = () => undefined;
+    await new Promise<void>((resolve) => staleWs.once('open', () => resolve()));
+
+    await new Promise((r) => setTimeout(r, 120));
+
+    expect(healthyPings).toBeGreaterThanOrEqual(1);
+    expect(healthyWs.readyState).toBe(WebSocket.OPEN);
+    expect(staleWs.readyState).not.toBe(WebSocket.OPEN);
+    expect(heartbeatHub.getClientCount('demo')).toBe(1);
+
+    const clearSpy = vi.spyOn(globalThis, 'clearInterval');
+    healthyWs.close();
+    await heartbeatHub.close();
+    expect(clearSpy).toHaveBeenCalled();
+
+    await new Promise<void>((resolve) => heartbeatServer.close(() => resolve()));
+  });
 });

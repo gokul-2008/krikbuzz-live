@@ -98,6 +98,8 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
   const reconcilingRef = useRef(false);
   const chatReconcilingRef = useRef(false);
   const unmountedRef = useRef(false);
+  const initializedRef = useRef(false);
+  const permanentErrorRef = useRef(false);
   const lastWsErrorRef = useRef<string | null>(null);
   const connectFnRef = useRef<(isReconnect: boolean) => void>(() => undefined);
 
@@ -261,6 +263,7 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
 
         // Permanent policy/validation rejection (1008): stop reconnecting and surface error.
         if (event.code === 1008) {
+          permanentErrorRef.current = true;
           setConnectionStatus('offline');
           setError(
             lastWsErrorRef.current ??
@@ -289,6 +292,33 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
   useEffect(() => {
     connectFnRef.current = connectWebSocket;
   }, [connectWebSocket]);
+
+  useEffect(() => {
+    const handleOffline = () => {
+      if (unmountedRef.current || !initializedRef.current || permanentErrorRef.current) {
+        return;
+      }
+      cleanupSocketAndTimers();
+      setConnectionStatus('reconnecting');
+    };
+
+    const handleOnline = () => {
+      if (unmountedRef.current || !initializedRef.current || permanentErrorRef.current) {
+        return;
+      }
+      cleanupSocketAndTimers();
+      reconnectAttemptRef.current = 0;
+      connectFnRef.current(true);
+    };
+
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [cleanupSocketAndTimers]);
 
   const loadInitialChat = useCallback(
     async (targetMatchId: string, signal?: AbortSignal) => {
@@ -357,6 +387,8 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
     const abortController = new AbortController();
 
     async function loadInitial() {
+      initializedRef.current = false;
+      permanentErrorRef.current = false;
       cleanupSocketAndTimers();
       dispatch({ type: 'RESET' });
       setIsLoading(true);
@@ -398,6 +430,7 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
         }
 
         void loadInitialChat(demoMatch.matchId, abortController.signal);
+        initializedRef.current = true;
         connectWebSocket(false);
       } catch (err) {
         if (abortController.signal.aborted || unmountedRef.current) {
@@ -417,6 +450,7 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
 
     return () => {
       unmountedRef.current = true;
+      initializedRef.current = false;
       abortController.abort();
       cleanupSocketAndTimers();
     };

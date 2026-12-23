@@ -15,6 +15,7 @@ const REPLAY_BATCH_SIZE = 200;
 const MAX_CLIENT_BUFFER = 250;
 const MAX_SOCKET_BUFFERED_BYTES = 1024 * 1024; // 1 MB
 const DEFAULT_GAP_RECOVERY_DELAY_MS = 25;
+const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
 const MAX_RECOVERY_ATTEMPTS_PER_SEQ = 3;
 
 export interface LiveBallEvent {
@@ -42,6 +43,7 @@ export type LiveNonBallEvent = LiveCommentaryEvent | LiveChatEvent;
 
 export interface LiveHubOptions {
   gapRecoveryDelayMs?: number;
+  heartbeatIntervalMs?: number;
 }
 
 interface HubClient {
@@ -55,6 +57,7 @@ interface HubClient {
   recoveryTimer: NodeJS.Timeout | null;
   recoveryAttemptsForSeq: Map<number, number>;
   lastRecoveryFailureKind: 'db_error' | 'missing_seq' | null;
+  isAlive: boolean;
   closed: boolean;
 }
 
@@ -82,12 +85,15 @@ export class LiveHub {
   private attachedServer: http.Server | null = null;
   private readonly clientsByMatch = new Map<string, Set<HubClient>>();
   private readonly gapRecoveryDelayMs: number;
+  private readonly heartbeatIntervalMs: number;
+  private heartbeatTimer: NodeJS.Timeout | null = null;
   private readonly serverCloseHandler = () => {
     void this.close();
   };
 
   constructor(options: LiveHubOptions = {}) {
     this.gapRecoveryDelayMs = options.gapRecoveryDelayMs ?? DEFAULT_GAP_RECOVERY_DELAY_MS;
+    this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
   }
 
   attach(server: http.Server): WebSocketServer {
@@ -111,6 +117,7 @@ export class LiveHub {
     });
 
     server.once('close', this.serverCloseHandler);
+    this.startHeartbeat();
     return wss;
   }
 
@@ -182,6 +189,11 @@ export class LiveHub {
   }
 
   async close(): Promise<void> {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+
     if (this.attachedServer) {
       this.attachedServer.off('close', this.serverCloseHandler);
       this.attachedServer = null;
@@ -210,6 +222,46 @@ export class LiveHub {
     await new Promise<void>((resolve) => {
       wss.close(() => resolve());
     });
+  }
+
+  private startHeartbeat(): void {
+    if (this.heartbeatTimer || this.heartbeatIntervalMs <= 0) {
+      return;
+    }
+
+    this.heartbeatTimer = setInterval(() => {
+      this.runHeartbeatSweep();
+    }, this.heartbeatIntervalMs);
+  }
+
+  private runHeartbeatSweep(): void {
+    for (const clients of this.clientsByMatch.values()) {
+      for (const client of Array.from(clients)) {
+        if (client.closed) {
+          this.removeClient(client);
+          continue;
+        }
+        if (client.ws.readyState === WebSocket.CONNECTING) {
+          continue;
+        }
+        if (client.ws.readyState !== WebSocket.OPEN) {
+          this.removeClient(client);
+          continue;
+        }
+        if (!client.isAlive) {
+          this.removeClient(client);
+          client.ws.terminate();
+          continue;
+        }
+        client.isAlive = false;
+        try {
+          client.ws.ping();
+        } catch {
+          this.removeClient(client);
+          client.ws.terminate();
+        }
+      }
+    }
   }
 
   private addClient(client: HubClient): void {
@@ -509,12 +561,17 @@ export class LiveHub {
       recoveryTimer: null,
       recoveryAttemptsForSeq: new Map(),
       lastRecoveryFailureKind: null,
+      isAlive: true,
       closed: false,
     };
 
     // Register in buffering state BEFORE database replay so live events
     // arriving during replay are captured instead of lost.
     this.addClient(client);
+
+    ws.on('pong', () => {
+      client.isAlive = true;
+    });
 
     ws.on('close', () => {
       this.removeClient(client);

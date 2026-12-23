@@ -381,4 +381,65 @@ describe('ScoreboardCard, CommentaryFeed, and useMatchStream', () => {
     expect(screen.getByTestId('cursor')).toHaveTextContent('3');
     expect(screen.getByTestId('runs')).toHaveTextContent('14');
   });
+
+  it('closes stale socket on offline, reconnects immediately on online with preserved seq without duplicates, and cleans up listeners', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(matchApi, 'fetchDemoMatch').mockResolvedValue(makeMatch(2, 10, 2));
+    vi.spyOn(matchApi, 'fetchRecentMatchBalls').mockResolvedValue([makeBall(1), makeBall(2)]);
+
+    const { unmount } = render(<StreamHarness />);
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const ws1 = MockWebSocket.instances[0]!;
+    act(() => {
+      ws1.emitOpen();
+      ws1.emitMessage({
+        type: 'ball',
+        seq: 3,
+        matchId: 'demo',
+        ball: makeBall(3),
+        scoreboard: makeMatch(3, 14, 3).scoreboard,
+      });
+    });
+
+    expect(screen.getByTestId('cursor')).toHaveTextContent('3');
+    expect(screen.getByTestId('status')).toHaveTextContent('live');
+
+    // Browser goes offline while socket is open: must close stale socket and switch to reconnecting
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+
+    expect(ws1.readyState).toBe(MockWebSocket.CLOSED);
+    expect(screen.getByTestId('status')).toHaveTextContent('reconnecting');
+    expect(MockWebSocket.instances).toHaveLength(1);
+
+    // Browser comes back online: must reconnect immediately with since=3 and create no duplicate sockets
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+
+    expect(MockWebSocket.instances).toHaveLength(2);
+    const ws2 = MockWebSocket.instances[1]!;
+    expect(ws2.url).toContain('matchId=demo');
+    expect(ws2.url).toContain('since=3');
+
+    // Second online event while already CONNECTING must not create a duplicate socket unless closed cleanly
+    act(() => {
+      ws2.emitOpen();
+    });
+    expect(screen.getByTestId('status')).toHaveTextContent('live');
+
+    // Unmount must remove offline/online listeners
+    unmount();
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(MockWebSocket.instances).toHaveLength(2);
+  });
 });

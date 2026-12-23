@@ -1,0 +1,19 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c blue,green \"npm --workspace=server run dev\" \"npm --workspace=client run dev\"",
+    "build": "npm --workspace=server run build && npm --workspace=client run build",
+    "test": "npm --workspace=server run test",
+    "typecheck": "npm --workspace=server run typecheck",
+    "lint": "npm --workspace=client run lint"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

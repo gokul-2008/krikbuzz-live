@@ -119,7 +119,7 @@ export async function recordBall(
           },
         },
         {
-          new: true,
+          returnDocument: 'after',
           session,
         },
       );
@@ -425,7 +425,7 @@ export async function ensureDemoMatch(): Promise<void> {
         ],
       },
     },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   ).lean();
 }
 
@@ -486,6 +486,6 @@ export async function resetCompletedDemoMatch(matchId: string): Promise<void> {
         ],
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
 }

@@ -46,7 +46,7 @@ describe('MatchSimulator and demo match initialization', () => {
     expect(update).toHaveProperty('$setOnInsert');
     expect((update as { $setOnInsert: { isDemo: boolean; lastSeq: number } }).$setOnInsert.isDemo).toBe(true);
     expect((update as { $setOnInsert: { lastSeq: number } }).$setOnInsert.lastSeq).toBe(0);
-    expect(options).toEqual({ upsert: true, new: true });
+    expect(options).toEqual({ upsert: true, returnDocument: 'after' });
   });
 
   it('generates valid cricket deliveries accepted by deliveryInputSchema', () => {

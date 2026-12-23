@@ -176,7 +176,7 @@ export async function submitPrediction(
         {
           $set: { updatedAt: new Date() },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       );
 
       if (!lockedMatch) {

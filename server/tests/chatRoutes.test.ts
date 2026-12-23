@@ -4,9 +4,14 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { env } from '../src/config/env.js';
 import { chatRateLimiter } from '../src/middleware/rateLimit.js';
+import { ChatMessage } from '../src/models/ChatMessage.js';
+import { Match } from '../src/models/Match.js';
+import { User } from '../src/models/User.js';
 import * as chatService from '../src/services/chatService.js';
+import * as geminiService from '../src/services/geminiService.js';
 import { MatchNotFoundError } from '../src/services/matchService.js';
 import { signAuthToken } from '../src/utils/auth.js';
+import { liveHub } from '../src/websocket/liveHub.js';
 
 describe('Chat REST API', () => {
   const app = createApp();
@@ -116,5 +121,50 @@ describe('Chat REST API', () => {
 
     const badBefore = await request(app).get('/api/matches/demo/chat?before=not-an-objectid');
     expect(badBefore.status).toBe(400);
+  });
+
+  it('enforces real chatRateLimiter singleton on 6 concurrent POST /api/matches/:id/chat requests (5x 201, 1x 429)', async () => {
+    const userId = new mongoose.Types.ObjectId();
+    const token = signAuthToken({ sub: userId.toString(), role: 'FAN' });
+
+    vi.spyOn(Match, 'findOne').mockReturnValue({
+      select: () => ({ lean: async () => ({ matchId: 'demo' }) }),
+    } as never);
+    vi.spyOn(User, 'findById').mockReturnValue({
+      select: () => ({ lean: async () => ({ _id: userId, name: 'Gokul' }) }),
+    } as never);
+    vi.spyOn(geminiService, 'moderateChatMessage').mockResolvedValue({
+      decision: 'APPROVED',
+      source: 'LOCAL_FALLBACK',
+    });
+    vi.spyOn(liveHub, 'broadcastEvent').mockImplementation(() => undefined);
+
+    const createSpy = vi.spyOn(ChatMessage, 'create').mockImplementation((async (
+      doc: Record<string, unknown>,
+    ) => ({
+      _id: new mongoose.Types.ObjectId(),
+      ...doc,
+    })) as never);
+
+    const responses = await Promise.all(
+      Array.from({ length: 6 }, (_, i) =>
+        request(app)
+          .post('/api/matches/demo/chat')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ text: `Concurrent rate test ${i + 1}` }),
+      ),
+    );
+
+    const created = responses.filter((r) => r.status === 201);
+    const rateLimited = responses.filter((r) => r.status === 429);
+
+    expect(created).toHaveLength(5);
+    expect(rateLimited).toHaveLength(1);
+    expect(createSpy).toHaveBeenCalledTimes(5);
+
+    const retryAfter = Number.parseInt(rateLimited[0]!.headers['retry-after'] ?? '', 10);
+    expect(Number.isInteger(retryAfter)).toBe(true);
+    expect(retryAfter).toBeGreaterThanOrEqual(1);
+    expect(retryAfter).toBeLessThanOrEqual(10);
   });
 });

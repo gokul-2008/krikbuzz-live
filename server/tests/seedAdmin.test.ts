@@ -177,4 +177,71 @@ describe('seedAdmin CLI', () => {
     expect(loggedErrors).not.toContain('secretpass');
     expect(loggedErrors).not.toContain('mongodb+srv://');
   });
+
+  it('resets passwordHash in place for existing ADMIN when ADMIN_RESET_PASSWORD=true without changing role, email, or _id', async () => {
+    vi.spyOn(db, 'connectDatabase').mockResolvedValue();
+    const disconnectSpy = vi.spyOn(db, 'disconnectDatabase').mockResolvedValue();
+    vi.spyOn(User, 'init').mockResolvedValue([] as never);
+    const saveMock = vi.fn().mockResolvedValue(undefined);
+    const existingAdmin = {
+      _id: 'admin-object-id',
+      email: 'admin@krikbuzz.test',
+      role: 'ADMIN',
+      passwordHash: 'old-admin-hash',
+      save: saveMock,
+    };
+    vi.spyOn(User, 'findOne').mockResolvedValue(existingAdmin as never);
+    const hashSpy = vi.spyOn(authUtils, 'hashPassword').mockResolvedValue('new-admin-hash');
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    const exitCode = await runSeedAdminCli({
+      ADMIN_EMAIL: 'admin@krikbuzz.test',
+      ADMIN_PASSWORD: 'NewStrongAdminPassword123!',
+      ADMIN_RESET_PASSWORD: 'true',
+    });
+
+    expect(exitCode).toBe(0);
+    expect(hashSpy).toHaveBeenCalledWith('NewStrongAdminPassword123!');
+    expect(existingAdmin._id).toBe('admin-object-id');
+    expect(existingAdmin.email).toBe('admin@krikbuzz.test');
+    expect(existingAdmin.role).toBe('ADMIN');
+    expect(existingAdmin.passwordHash).toBe('new-admin-hash');
+    expect(saveMock).toHaveBeenCalledTimes(1);
+    expect(disconnectSpy).toHaveBeenCalledTimes(1);
+
+    const logged = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+    expect(logged).toBe('Password reset for existing ADMIN admin@krikbuzz.test.');
+    expect(logged).not.toContain('NewStrongAdminPassword123!');
+    expect(logged).not.toContain('new-admin-hash');
+  });
+
+  it('never resets or promotes a FAN account when ADMIN_RESET_PASSWORD=true', async () => {
+    vi.spyOn(db, 'connectDatabase').mockResolvedValue();
+    const disconnectSpy = vi.spyOn(db, 'disconnectDatabase').mockResolvedValue();
+    vi.spyOn(User, 'init').mockResolvedValue([] as never);
+    const saveMock = vi.fn();
+    const existingFan = {
+      email: 'fan@krikbuzz.test',
+      role: 'FAN',
+      passwordHash: 'existing-fan-hash',
+      save: saveMock,
+    };
+    vi.spyOn(User, 'findOne').mockResolvedValue(existingFan as never);
+    const hashSpy = vi.spyOn(authUtils, 'hashPassword');
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const exitCode = await runSeedAdminCli({
+      ADMIN_EMAIL: 'fan@krikbuzz.test',
+      ADMIN_PASSWORD: 'NewStrongAdminPassword123!',
+      ADMIN_RESET_PASSWORD: 'true',
+    });
+
+    expect(exitCode).toBe(1);
+    expect(existingFan.role).toBe('FAN');
+    expect(existingFan.passwordHash).toBe('existing-fan-hash');
+    expect(hashSpy).not.toHaveBeenCalled();
+    expect(saveMock).not.toHaveBeenCalled();
+    expect(disconnectSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy).toHaveBeenCalled();
+  });
 });

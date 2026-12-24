@@ -22,6 +22,7 @@ const adminEnvSchema = z.object({
     .max(80, 'ADMIN_NAME must be at most 80 characters')
     .default('Admin'),
   ADMIN_PROMOTE_EXISTING: z.string().optional(),
+  ADMIN_RESET_PASSWORD: z.string().optional(),
 });
 
 export class SeedAdminError extends Error {
@@ -35,7 +36,7 @@ export class SeedAdminError extends Error {
 }
 
 export interface SeedAdminResult {
-  outcome: 'created' | 'promoted' | 'unchanged';
+  outcome: 'created' | 'promoted' | 'unchanged' | 'password_reset';
   email: string;
   role: UserRole;
 }
@@ -50,6 +51,7 @@ export async function seedAdmin(
       ? sourceEnv.ADMIN_NAME
       : undefined,
     ADMIN_PROMOTE_EXISTING: sourceEnv.ADMIN_PROMOTE_EXISTING,
+    ADMIN_RESET_PASSWORD: sourceEnv.ADMIN_RESET_PASSWORD,
   });
 
   if (!parsed.success) {
@@ -59,6 +61,7 @@ export async function seedAdmin(
 
   const { ADMIN_EMAIL: email, ADMIN_PASSWORD: password, ADMIN_NAME: name } = parsed.data;
   const allowPromote = parsed.data.ADMIN_PROMOTE_EXISTING === 'true';
+  const allowPasswordReset = parsed.data.ADMIN_RESET_PASSWORD === 'true';
 
   await connectDatabase();
   try {
@@ -82,8 +85,19 @@ export async function seedAdmin(
     }
 
     if (existingUser.role === 'ADMIN') {
+      if (!allowPasswordReset) {
+        return {
+          outcome: 'unchanged',
+          email,
+          role: 'ADMIN',
+        };
+      }
+
+      existingUser.passwordHash = await hashPassword(password);
+      await existingUser.save();
+
       return {
-        outcome: 'unchanged',
+        outcome: 'password_reset',
         email,
         role: 'ADMIN',
       };
@@ -117,6 +131,8 @@ export async function runSeedAdminCli(
       console.log(`Admin account created for ${result.email}.`);
     } else if (result.outcome === 'promoted') {
       console.log(`Existing user ${result.email} promoted to ADMIN (existing password preserved).`);
+    } else if (result.outcome === 'password_reset') {
+      console.log(`Password reset for existing ADMIN ${result.email}.`);
     } else {
       console.log(`User ${result.email} is already an ADMIN; no changes needed.`);
     }

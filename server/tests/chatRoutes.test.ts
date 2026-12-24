@@ -167,4 +167,25 @@ describe('Chat REST API', () => {
     expect(retryAfter).toBeGreaterThanOrEqual(1);
     expect(retryAfter).toBeLessThanOrEqual(10);
   });
+
+  it('returns HTTP 422 for targeted abusive chat message through real POST /api/matches/:id/chat without persistence or broadcast', async () => {
+    const userId = new mongoose.Types.ObjectId();
+    const token = signAuthToken({ sub: userId.toString(), role: 'FAN' });
+
+    vi.spyOn(Match, 'findOne').mockReturnValue({
+      select: () => ({ lean: async () => ({ matchId: 'demo' }) }),
+    } as never);
+    const createSpy = vi.spyOn(ChatMessage, 'create');
+    const broadcastSpy = vi.spyOn(liveHub, 'broadcastEvent').mockImplementation(() => undefined);
+
+    const res = await request(app)
+      .post('/api/matches/demo/chat')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ text: 'You are stupid and worthless. I hate you.' });
+
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual({ error: 'Message violates community guidelines' });
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(broadcastSpy).not.toHaveBeenCalled();
+  });
 });

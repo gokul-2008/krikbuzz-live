@@ -59,7 +59,7 @@ function extractHttpStatus(error: unknown): number | undefined {
 }
 
 function formatSanitizedGeminiWarning(
-  operation: 'commentary' | 'ask',
+  operation: 'commentary' | 'ask' | 'moderation',
   error: unknown,
   aborted: boolean,
 ): string {
@@ -67,7 +67,12 @@ function formatSanitizedGeminiWarning(
   const status = extractHttpStatus(error);
   const category = classifyGeminiError(status, aborted);
   const statusPart = status !== undefined ? ` status=${status}` : '';
-  const fallbackLabel = operation === 'commentary' ? 'using fallback' : 'returning safe fallback';
+  const fallbackLabel =
+    operation === 'commentary'
+      ? 'using fallback'
+      : operation === 'moderation'
+        ? 'using conservative local fallback'
+        : 'returning safe fallback';
   return `Gemini ${operation} unavailable (${errorClass}${statusPart}, category=${category}); ${fallbackLabel}.`;
 }
 
@@ -170,6 +175,9 @@ const CONSERVATIVE_BLOCKLIST_PATTERNS: readonly RegExp[] = [
   /\b(fuck|fucking|shit|bitch|asshole|bastard|dick|cunt|slut|whore)\b/i,
   /\b(kill\s+yourself|kys|go\s+die|die\s+in\s+a\s+fire|i\s+will\s+kill\s+you)\b/i,
   /\b(retard|retarded|faggot|nigger|chink|spic|kike)\b/i,
+  /\b(you\s+are|you're|u\s+are|ur)\s+(?:so\s+|completely\s+|totally\s+|really\s+)?(?:stupid|worthless|pathetic|useless|trash|garbage|moron|idiot|loser|scum)\b/i,
+  /\bi\s+hate\s+you\b/i,
+  /\b(shut\s+up\s+(?:idiot|moron|loser|stupid)|nobody\s+likes\s+you|you\s+suck)\b/i,
 ];
 
 function runConservativeLocalModeration(text: string): ChatModerationResult {
@@ -239,7 +247,14 @@ export async function moderateChatMessage(
 
     const parsed = parseGeminiModerationDecision(response.text);
     if (!parsed) {
-      return localCheck;
+      console.warn(
+        'Gemini moderation returned an empty or unparseable decision; rejecting conservatively.',
+      );
+      return {
+        decision: 'REJECTED',
+        source: 'GEMINI',
+        reason: 'Message rejected by moderation policy',
+      };
     }
 
     return parsed === 'REJECTED'
@@ -253,13 +268,7 @@ export async function moderateChatMessage(
           source: 'GEMINI',
         };
   } catch (error) {
-    const reason =
-      controller.signal.aborted
-        ? 'request timed out'
-        : error instanceof Error
-          ? error.name
-          : 'request failed';
-    console.warn(`Gemini moderation unavailable (${reason}); using conservative local fallback.`);
+    console.warn(formatSanitizedGeminiWarning('moderation', error, controller.signal.aborted));
     return localCheck;
   } finally {
     clearTimeout(timeoutId);

@@ -346,4 +346,70 @@ describe('Chat service, rate limiting & AI moderation', () => {
     await hub.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
+
+  it('rejects targeted personal harassment even when Gemini is unavailable or returns 429', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const abusiveText = 'You are stupid and worthless. I hate you.';
+
+    env.GEMINI_API_KEY = undefined;
+    const noKeyResult = await moderateChatMessage(abusiveText);
+    expect(noKeyResult).toMatchObject({
+      decision: 'REJECTED',
+      source: 'LOCAL_FALLBACK',
+    });
+
+    const rateLimitClient: GeminiClient = {
+      models: {
+        generateContent: vi.fn().mockRejectedValue(
+          Object.assign(new Error('https://generativelanguage.googleapis.com?key=AIzaSecret'), {
+            name: 'ApiError',
+            status: 429,
+          }),
+        ),
+      },
+    };
+    const rateLimitedResult = await moderateChatMessage(abusiveText, {}, rateLimitClient);
+    expect(rateLimitedResult).toMatchObject({
+      decision: 'REJECTED',
+      source: 'LOCAL_FALLBACK',
+    });
+
+    // Sanitized 429 logging when a clean-looking message triggers Gemini and hits 429
+    const cleanFallback = await moderateChatMessage('What a match!', {}, rateLimitClient);
+    expect(cleanFallback).toMatchObject({
+      decision: 'APPROVED',
+      source: 'LOCAL_FALLBACK',
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      'Gemini moderation unavailable (ApiError status=429, category=quota_or_rate_limit); using conservative local fallback.',
+    );
+    const logs = warnSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+    expect(logs).not.toContain('AIzaSecret');
+    expect(logs).not.toContain('What a match!');
+
+    // Harmless cricket discussion & match criticism remain approved
+    expect(await moderateChatMessage('That was a terrible shot by the opener.')).toMatchObject({
+      decision: 'APPROVED',
+      source: 'LOCAL_FALLBACK',
+    });
+    expect(await moderateChatMessage('I hate losing wickets in the powerplay!')).toMatchObject({
+      decision: 'APPROVED',
+      source: 'LOCAL_FALLBACK',
+    });
+  });
+
+  it('rejects conservatively when Gemini returns an empty or unparseable moderation response', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const emptyClient: GeminiClient = {
+      models: {
+        generateContent: vi.fn().mockResolvedValue({ text: undefined }),
+      },
+    };
+
+    const result = await moderateChatMessage('Ambiguous message', {}, emptyClient);
+    expect(result).toMatchObject({
+      decision: 'REJECTED',
+      source: 'GEMINI',
+    });
+  });
 });

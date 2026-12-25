@@ -1,5 +1,5 @@
 import { CheckCircle2, Lock, Target } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { ApiClientError } from '../services/apiClient';
 import { submitPrediction } from '../services/predictionApi';
@@ -46,11 +46,39 @@ export function PredictionPanel({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submittedMap, setSubmittedMap] = useState<Record<string, SessionPrediction>>({});
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const nextOver = useMemo(
     () => getNextPredictableOver(match, scoreboard, balls),
     [match, scoreboard, balls],
   );
+
+  // Reliably derive balls until the predicted over locks when predicting the upcoming over
+  const ballsUntilLock = useMemo(() => {
+    if (!nextOver || scoreboard.status !== 'LIVE') return null;
+    const currentInn = scoreboard.innings.find((i) => i.inningsNumber === nextOver.innings);
+    if (!currentInn) return null;
+    const currentOverIdx = Math.floor(currentInn.legalBalls / 6);
+    if (nextOver.over === currentOverIdx + 1) {
+      const bowledInCurrent = currentInn.legalBalls % 6;
+      return Math.max(1, 6 - bowledInCurrent);
+    }
+    return null;
+  }, [nextOver, scoreboard]);
+
+  const handleBucketKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIdx: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIdx = (index + 1) % PREDICTION_BUCKETS.length;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIdx = (index - 1 + PREDICTION_BUCKETS.length) % PREDICTION_BUCKETS.length;
+    }
+    if (nextIdx !== null) {
+      event.preventDefault();
+      setSelectedBucket(PREDICTION_BUCKETS[nextIdx]!);
+      radioRefs.current[nextIdx]?.focus();
+    }
+  };
 
   const nextOverKey = nextOver ? getPredictionKey(nextOver.innings, nextOver.over) : null;
   const currentSubmission = nextOverKey ? submittedMap[nextOverKey] : undefined;
@@ -119,36 +147,43 @@ export function PredictionPanel({
     <Card>
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold text-white">
-            <Target className="h-4 w-4 text-sky-400" aria-hidden="true" />
+          <h2 className="flex items-center gap-2 text-base font-bold text-white">
+            <Target className="h-4 w-4 text-[#28B4FF]" aria-hidden="true" />
             Next-Over Prediction
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
-            Exact: 10 pts • Adjacent: 3 pts • Miss: 0 pts
+            10 pts if exact • Adjacent: +3 • Miss: 0
           </p>
         </div>
 
-        {nextOver ? (
-          <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-300">
-            Inn {nextOver.innings} • Over {nextOver.over + 1}
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
-            <Lock className="h-3 w-3" aria-hidden="true" />
-            Locked
-          </span>
-        )}
+        <div className="flex flex-col items-end gap-1">
+          {nextOver ? (
+            <span className="font-score rounded-full border border-[#28B4FF]/40 bg-[#28B4FF]/10 px-2.5 py-1 text-xs font-semibold text-[#28B4FF]">
+              Inn {nextOver.innings} • Over {nextOver.over + 1}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#16233F] px-2.5 py-1 text-xs font-semibold text-slate-300">
+              <Lock className="h-3 w-3" aria-hidden="true" />
+              Locked
+            </span>
+          )}
+          {ballsUntilLock !== null && !currentSubmission && (
+            <span className="text-[11px] text-slate-400">
+              Locks in about {ballsUntilLock} {ballsUntilLock === 1 ? 'ball' : 'balls'}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="mt-4 space-y-3">
         {error && <ErrorMessage message={error} />}
 
         {!nextOver ? (
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-xs text-slate-400">
+          <div className="rounded-xl border border-slate-800/90 bg-[#050A17]/80 p-3.5 text-xs text-slate-400">
             Predictions are currently closed because no upcoming over is available.
           </div>
         ) : !isAuthenticated ? (
-          <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5">
+          <div className="space-y-3 rounded-xl border border-slate-800/90 bg-[#050A17]/80 p-3.5">
             <p className="text-xs text-slate-300">
               Log in to predict total runs in Innings {nextOver.innings}, Over {nextOver.over + 1}.
             </p>
@@ -184,23 +219,28 @@ export function PredictionPanel({
               role="radiogroup"
               aria-label={`Run prediction buckets for Innings ${nextOver.innings} Over ${nextOver.over + 1}`}
             >
-              {PREDICTION_BUCKETS.map((bucket) => {
+              {PREDICTION_BUCKETS.map((bucket, idx) => {
                 const active = selectedBucket === bucket;
                 return (
                   <button
                     key={bucket}
+                    ref={(el) => {
+                      radioRefs.current[idx] = el;
+                    }}
                     type="button"
                     role="radio"
                     aria-checked={active}
+                    tabIndex={active ? 0 : -1}
                     onClick={() => setSelectedBucket(bucket)}
-                    className={`rounded-xl border px-2 py-2.5 text-center text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                    onKeyDown={(e) => handleBucketKeyDown(e, idx)}
+                    className={`min-h-[56px] rounded-xl border px-2 py-2.5 text-center text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28B4FF] ${
                       active
-                        ? 'border-sky-400 bg-sky-500/20 text-sky-200'
-                        : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
+                        ? 'border-[#28B4FF] bg-[#28B4FF]/20 text-white ring-1 ring-[#28B4FF]/40'
+                        : 'border-slate-800 bg-[#050B18] text-slate-300 hover:border-slate-600 hover:bg-[#16233F]/60'
                     }`}
                   >
-                    {bucket}
-                    <span className="mt-0.5 block text-[10px] font-normal text-slate-400">
+                    <span className="font-score text-base">{bucket}</span>
+                    <span className="mt-0.5 block text-[11px] font-normal text-slate-400">
                       runs
                     </span>
                   </button>
@@ -230,10 +270,10 @@ export function PredictionPanel({
               {sessionHistory.map((item) => (
                 <li
                   key={getPredictionKey(item.innings, item.over)}
-                  className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs"
+                  className="flex items-center justify-between rounded-lg border border-slate-800/90 bg-[#060C1B]/80 px-3 py-2 text-xs"
                 >
                   <div>
-                    <span className="font-semibold text-slate-200">
+                    <span className="tabular-nums font-semibold text-slate-200">
                       Inn {item.innings} • Ov {item.over + 1}
                     </span>
                     <span className="ml-2 text-slate-400">Pick: {item.bucket}</span>
@@ -245,15 +285,19 @@ export function PredictionPanel({
                   </div>
                   {item.status === 'SCORED' ? (
                     <span
-                      className={`rounded px-2 py-0.5 font-bold ${
+                      className={`font-score rounded px-2 py-0.5 font-bold ${
                         item.pointsAwarded === 10
-                          ? 'bg-emerald-500/20 text-emerald-300'
+                          ? 'bg-[#2FD48F]/20 text-[#2FD48F]'
                           : item.pointsAwarded === 3
-                            ? 'bg-amber-500/20 text-amber-300'
+                            ? 'bg-[#F5B942]/20 text-[#F5B942]'
                             : 'bg-slate-800 text-slate-400'
                       }`}
                     >
-                      +{item.pointsAwarded} pts
+                      {item.pointsAwarded === 10
+                        ? 'Exact: +10'
+                        : item.pointsAwarded === 3
+                          ? 'Adjacent: +3'
+                          : 'Miss: 0'}
                     </span>
                   ) : (
                     <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">

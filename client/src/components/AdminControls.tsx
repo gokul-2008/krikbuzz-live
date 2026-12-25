@@ -67,7 +67,7 @@ export function AdminControls({ match }: AdminControlsProps) {
         : 'border-slate-700 bg-slate-800 text-slate-300';
 
   return (
-    <Card className="border-amber-500/30 bg-amber-950/10">
+    <Card className="border-amber-500/35 bg-gradient-to-r from-amber-950/20 via-[#0C1428]/95 to-[#080E1E]/95">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-white">

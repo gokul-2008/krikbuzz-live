@@ -1,15 +1,64 @@
 @import "tailwindcss";
 
+@theme {
+  --color-pitch-950: #050B18;
+  --color-pitch-900: #0B1428;
+  --color-pitch-800: #16233F;
+  --color-broadcast-blue: #28B4FF;
+  --color-broadcast-gold: #F5B942;
+  --color-broadcast-emerald: #2FD48F;
+  --color-broadcast-rose: #FF5A6E;
+  --font-display: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif;
+  --font-sans: 'Barlow', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
 @layer base {
   html {
     color-scheme: dark;
+    overflow-x: clip;
   }
 
   body {
     margin: 0;
     min-height: 100svh;
-    background-color: #020617;
+    overflow-x: clip;
+    background-color: #050B18;
+    background-image: radial-gradient(
+      ellipse 85% 45% at 50% -6%,
+      rgba(40, 180, 255, 0.12),
+      transparent 70%
+    );
     color: #f1f5f9;
-    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--font-sans);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+.font-score {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes broadcast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-broadcast-enter {
+  animation: broadcast-enter 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-broadcast-enter,
+  .animate-pulse,
+  .animate-spin {
+    animation: none !important;
+    transition: none !important;
   }
 }

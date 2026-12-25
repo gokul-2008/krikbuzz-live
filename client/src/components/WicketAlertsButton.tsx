@@ -13,6 +13,7 @@ import { Button } from './ui/Button';
 export interface WicketAlertsButtonProps {
   matchId: string;
   isOfflineCache?: boolean;
+  compact?: boolean;
 }
 
 function isPushSupported(): boolean {
@@ -27,6 +28,7 @@ function isPushSupported(): boolean {
 export function WicketAlertsButton({
   matchId,
   isOfflineCache = false,
+  compact = false,
 }: WicketAlertsButtonProps) {
   const { isAuthenticated, token, logout } = useAuth();
   const supported = isPushSupported();
@@ -67,8 +69,11 @@ export function WicketAlertsButton({
   }
 
   if (!supported) {
+    if (compact) {
+      return null;
+    }
     return (
-      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-3.5 py-2 text-xs text-slate-400">
+      <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-[#091124]/85 px-3.5 py-2.5 text-xs text-slate-400">
         <span className="flex items-center gap-2">
           <BellOff className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
           Wicket push alerts are not supported in this browser.
@@ -177,8 +182,51 @@ export function WicketAlertsButton({
     }
   };
 
+  if (compact) {
+    return (
+      <div className="flex items-center gap-2">
+        {isSubscribed ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void handleDisable()}
+            aria-label="Disable Wicket Alerts"
+          >
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Bell className="h-3.5 w-3.5 text-[#2FD48F]" aria-hidden="true" />
+            )}
+            <span>Disable Wicket Alerts</span>
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy || permissionDenied}
+            onClick={() => void handleEnable()}
+            aria-label="Enable Wicket Alerts"
+          >
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <BellOff className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+            )}
+            <span>Enable Wicket Alerts</span>
+          </Button>
+        )}
+        {statusMessage && (
+          <span role="status" aria-live="polite" className="sr-only">
+            {statusMessage}
+          </span>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-800 bg-slate-900/80 px-3.5 py-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-800/90 bg-gradient-to-r from-[#0C1428]/95 to-[#080E1E]/95 px-3.5 py-2.5 ring-1 ring-white/5">
       <div className="min-w-0">
         <p className="flex items-center gap-2 text-xs font-semibold text-slate-200">
           {isSubscribed ? (

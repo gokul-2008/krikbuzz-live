@@ -165,7 +165,7 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
       </div>
 
       {!isAuthenticated ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-[#050A17]/80 p-3">
           <span className="text-xs text-slate-300">Log in to ask the Match AI assistant.</span>
           {onOpenAuth && (
             <Button size="sm" onClick={() => onOpenAuth('login')}>
@@ -175,7 +175,13 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="flex flex-wrap gap-1.5">
+          <div
+            className={
+              history.length === 0
+                ? 'grid grid-cols-1 gap-1.5'
+                : 'flex flex-wrap gap-1.5'
+            }
+          >
             {QUICK_QUESTIONS.map((chip) => (
               <button
                 key={chip}
@@ -185,7 +191,11 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
                   setQuestion(chip);
                   void submitQuestion(chip);
                 }}
-                className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-300 transition-colors hover:border-sky-400 hover:text-sky-200 disabled:opacity-50"
+                className={`border border-slate-700/90 bg-[#050B18] text-left text-xs text-slate-200 transition-colors hover:border-[#28B4FF]/80 hover:bg-[#16233F] hover:text-white disabled:opacity-50 ${
+                  history.length === 0
+                    ? 'min-h-[40px] rounded-xl px-3 py-2 font-medium'
+                    : 'rounded-full px-2.5 py-1 text-[11px]'
+                }`}
               >
                 {chip}
               </button>
@@ -195,14 +205,21 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
           {voiceError && <ErrorMessage message={voiceError} />}
 
           {isListening && (
-            <p
+            <div
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300"
+              className="flex items-center justify-between gap-2 rounded-xl border border-[#2FD48F]/35 bg-[#2FD48F]/10 px-3 py-2 text-xs font-medium text-[#2FD48F]"
             >
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" aria-hidden="true" />
-              Listening... speak your match question, then review or press Ask.
-            </p>
+              <span className="flex items-center gap-2">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-[#2FD48F]" aria-hidden="true" />
+                Listening... speak your match question, then review or press Ask.
+              </span>
+              <span className="flex items-end gap-0.5" aria-hidden="true">
+                <span className="h-2 w-0.5 animate-pulse rounded-full bg-[#2FD48F]" />
+                <span className="h-3.5 w-0.5 animate-pulse rounded-full bg-[#2FD48F]" />
+                <span className="h-2.5 w-0.5 animate-pulse rounded-full bg-[#2FD48F]" />
+              </span>
+            </div>
           )}
 
           {error && (
@@ -233,7 +250,7 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
               disabled={asking}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ask about score, batters, overs..."
-              className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
+              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-700/90 bg-[#050B18] px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-[#28B4FF] focus:outline-none focus:ring-1 focus:ring-[#28B4FF]"
             />
             {recognitionSupported && (
               <Button
@@ -244,6 +261,7 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
                 aria-label={isListening ? 'Stop voice input' : 'Start voice question'}
                 aria-pressed={isListening}
                 onClick={isListening ? stopListening : startListening}
+                className="min-h-[44px] min-w-[44px]"
               >
                 {isListening ? (
                   <MicOff className="h-4 w-4" aria-hidden="true" />
@@ -257,6 +275,7 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
               size="sm"
               disabled={asking}
               aria-label="Submit match question"
+              className="min-h-[44px]"
             >
               {asking ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -274,8 +293,8 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
                   key={item.id}
                   className={`rounded-xl border p-3 text-xs ${
                     item.isRefusal
-                      ? 'border-amber-500/30 bg-amber-950/15'
-                      : 'border-slate-800 bg-slate-950/70'
+                      ? 'border-amber-500/35 bg-amber-950/20'
+                      : 'border-slate-800/90 bg-[#060C1B]/90'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -319,7 +338,7 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
                       return null;
                     }
                     return (
-                      <p className="mt-1.5 text-[11px] text-slate-400">
+                      <p className="mt-1.5 tabular-nums text-[11px] text-slate-400">
                         Score at time of question: Innings {activeInn.inningsNumber} —{' '}
                         {activeInn.battingTeam} {activeInn.runs}/{activeInn.wickets} ({activeInn.overs} ov)
                         {item.snapshotLastSeq !== undefined ? ` • Seq #${item.snapshotLastSeq}` : ''}

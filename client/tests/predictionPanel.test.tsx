@@ -313,7 +313,7 @@ describe('PredictionPanel & LeaderboardCard', () => {
       </AuthContext.Provider>,
     );
 
-    expect(screen.getByText('+10 pts')).toBeInTheDocument();
+    expect(screen.getByText('Exact: +10')).toBeInTheDocument();
     expect(screen.getByText(/Actual: 8r \/ 6-10/i)).toBeInTheDocument();
   });
 

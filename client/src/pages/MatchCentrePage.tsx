@@ -1,20 +1,24 @@
 import { AlertTriangle, Radio, RefreshCw, WifiOff } from 'lucide-react';
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { AdminControls } from '../components/AdminControls';
 import { AskMatchPanel } from '../components/AskMatchPanel';
 import { CommentaryFeed } from '../components/CommentaryFeed';
 import { FanChatPanel } from '../components/FanChatPanel';
+import { InningsAnalysis } from '../components/InningsAnalysis';
 import { LeaderboardCard } from '../components/LeaderboardCard';
 import { PredictionPanel } from '../components/PredictionPanel';
 import { ScoreboardCard } from '../components/ScoreboardCard';
-import { WicketAlertsButton } from '../components/WicketAlertsButton';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorMessage } from '../components/ui/ErrorMessage';
 import { LoadingState } from '../components/ui/LoadingState';
+import { useInningsBalls } from '../hooks/useInningsBalls';
 import { useMatchStream } from '../hooks/useMatchStream';
-import { getLatestCompletedOverKey } from '../utils/predictionUtils';
+import {
+  getLatestCompletedOverKey,
+  getNextPredictableOver,
+} from '../utils/predictionUtils';
 
 export interface MatchCentrePageProps {
   onOpenAuth?: (mode: 'login' | 'signup') => void;
@@ -54,7 +58,37 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
   } = useMatchStream('demo');
 
   const [activeTab, setActiveTab] = useState<MobileTab>('all');
+  const [selectedOverFocus, setSelectedOverFocus] = useState<{
+    innings: 1 | 2;
+    over: number;
+  } | null>(null);
+  const [isCompactViewport, setIsCompactViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false,
+  );
   const tabRefs = useRef<Partial<Record<MobileTab, HTMLButtonElement | null>>>({});
+  const predictionSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsCompactViewport(window.innerWidth < 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const { analytics } = useInningsBalls({
+    matchId: match?.matchId ?? 'demo',
+    scoreboard,
+    liveBalls: balls,
+    connectionStatus,
+    isOfflineCache,
+  });
+
+  const nextPredictableOver = useMemo(
+    () => (match && scoreboard ? getNextPredictableOver(match, scoreboard, balls) : null),
+    [match, scoreboard, balls],
+  );
+
+  const displayBalls = analytics.cycleBalls.length > 0 ? analytics.cycleBalls : balls;
 
   const completedOversCount = useMemo(() => {
     const key = getLatestCompletedOverKey(scoreboard, balls);
@@ -62,6 +96,27 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
     const [inn, ov] = key.split(':').map(Number);
     return (inn ?? 1) * 100 + (ov ?? 0);
   }, [scoreboard, balls]);
+
+  const handleSelectPlayedOver = (innings: 1 | 2, over: number) => {
+    if (isCompactViewport) {
+      setActiveTab('feed');
+    }
+    setSelectedOverFocus({ innings, over });
+  };
+
+  const handleSelectPredictOver = () => {
+    if (isCompactViewport) {
+      setActiveTab('predict');
+    }
+    requestAnimationFrame(() => {
+      const target = predictionSectionRef.current;
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        const focusable = target.querySelector<HTMLElement>('button[role="radio"], button');
+        focusable?.focus();
+      }
+    });
+  };
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
     let nextIndex: number | null = null;
@@ -135,16 +190,22 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
         scoreboard={scoreboard}
         recentBalls={balls}
         connectionStatus={connectionStatus}
+        analytics={analytics}
+        nextPredictableOver={nextPredictableOver}
+        onSelectPlayedOver={handleSelectPlayedOver}
+        onSelectPredictOver={handleSelectPredictOver}
+        showWicketAlerts={!isOfflineCache}
+        isOfflineCache={isOfflineCache}
       />
 
       {isOfflineCache ? (
         <div
           role="status"
           aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#F5B942]/45 bg-[#F5B942]/10 px-3.5 py-2.5 text-xs text-amber-100"
         >
           <div className="flex items-start gap-2.5">
-            <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+            <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-[#F5B942]" aria-hidden="true" />
             <span>
               Offline cached scoreboard (stale — last updated{' '}
               {cachedAt ? new Date(cachedAt).toLocaleString() : 'recently'}). Live updates are
@@ -162,9 +223,9 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
+              className="flex items-center gap-2.5 rounded-xl border border-[#F5B942]/40 bg-[#F5B942]/10 px-3.5 py-2.5 text-xs text-amber-100"
             >
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#F5B942]" aria-hidden="true" />
               <span>
                 Live updates are reconnecting. Previously loaded match data remains visible.
               </span>
@@ -175,9 +236,9 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+              className="flex items-center gap-2.5 rounded-xl border border-[#FF5A6E]/40 bg-[#FF5A6E]/10 px-3.5 py-2.5 text-xs text-rose-100"
             >
-              <WifiOff className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+              <WifiOff className="h-4 w-4 shrink-0 text-[#FF5A6E]" aria-hidden="true" />
               <span>
                 Live updates are temporarily unavailable. Previously loaded match data remains visible.
               </span>
@@ -188,12 +249,10 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
 
       {!isOfflineCache && <AdminControls match={match} />}
 
-      <WicketAlertsButton matchId={match.matchId} isOfflineCache={isOfflineCache} />
-
       <div
         role="tablist"
         aria-label="Match centre sections"
-        className="grid grid-cols-5 gap-1 rounded-xl border border-slate-800 bg-slate-900/90 p-1 lg:hidden"
+        className="sticky top-[61px] z-10 grid grid-cols-5 gap-1 rounded-xl border border-slate-800/90 bg-[#050B18]/95 p-1 backdrop-blur-md lg:hidden"
       >
         {MOBILE_TABS.map((tab, index) => {
           const selected = activeTab === tab.id;
@@ -209,10 +268,10 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
               tabIndex={selected ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, index)}
-              className={`rounded-lg px-2 py-2 text-center text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+              className={`min-h-[44px] rounded-lg px-2 py-2 text-center text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#28B4FF] ${
                 selected
-                  ? 'bg-sky-500 text-slate-950'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                  ? 'bg-[#28B4FF] text-slate-950'
+                  : 'text-slate-300 hover:bg-[#16233F] hover:text-white'
               }`}
             >
               {tab.label}
@@ -221,24 +280,40 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
         })}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="space-y-5 lg:col-span-7">
-          <div className={showAsk ? 'block' : 'hidden lg:block'}>
-            <AskMatchPanel matchId={match.matchId} onOpenAuth={onOpenAuth} />
-          </div>
-          <div className={showFeed ? 'block' : 'hidden lg:block'}>
-            <CommentaryFeed balls={balls} commentaryBySeq={commentaryBySeq} />
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="min-w-0 space-y-6 lg:col-span-7">
+          <div className={showFeed ? 'space-y-6' : 'hidden space-y-6 lg:block'}>
+            <InningsAnalysis
+              analytics={analytics}
+              currentInnings={scoreboard.currentInnings}
+              maxOvers={match.maxOvers}
+            />
+            <CommentaryFeed
+              balls={displayBalls}
+              commentaryBySeq={commentaryBySeq}
+              analytics={analytics}
+              initialOverLimit={isCompactViewport && activeTab === 'all' ? 2 : 4}
+              selectedOverFocus={selectedOverFocus}
+            />
           </div>
         </div>
 
-        <div className="space-y-5 lg:col-span-5">
-          <div className={showPredict ? 'space-y-5' : 'hidden space-y-5 lg:block'}>
+        <div className="min-w-0 space-y-5 lg:col-span-5">
+          <div
+            ref={predictionSectionRef}
+            className={showPredict ? 'block' : 'hidden lg:block'}
+          >
             <PredictionPanel
               match={match}
               scoreboard={scoreboard}
               balls={balls}
               onOpenAuth={onOpenAuth}
             />
+          </div>
+          <div className={showAsk ? 'block' : 'hidden lg:block'}>
+            <AskMatchPanel matchId={match.matchId} onOpenAuth={onOpenAuth} />
+          </div>
+          <div className={showPredict ? 'block' : 'hidden lg:block'}>
             <LeaderboardCard
               matchId={match.matchId}
               refreshTrigger={completedOversCount}

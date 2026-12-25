@@ -200,6 +200,8 @@ describe('Stage 6.6: AdminControls & MatchCentrePage UI Polish', () => {
       lastContiguousSeq: 1,
       isLoading: false,
       isEmpty: false,
+      isOfflineCache: false,
+      cachedAt: null,
       error: null,
       connectionStatus: 'reconnecting',
       retry: vi.fn(),
@@ -270,5 +272,61 @@ describe('Stage 6.6: AdminControls & MatchCentrePage UI Polish', () => {
     expect(predictTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByText('Next-Over Prediction').closest('div.hidden')).toBeNull();
     expect(screen.getByText('Ball-by-Ball Commentary').closest('div.hidden')).not.toBeNull();
+  });
+
+  it('displays offline cached snapshot stale banner and hides AdminControls when isOfflineCache is true', () => {
+    vi.spyOn(predictionApi, 'fetchLeaderboard').mockResolvedValue([]);
+    vi.spyOn(chatApi, 'fetchChatHistory').mockResolvedValue({
+      matchId: 'demo',
+      messages: [],
+      hasMore: false,
+    });
+
+    const match = makeDemoMatch();
+    vi.spyOn(useMatchStreamModule, 'useMatchStream').mockReturnValue({
+      match,
+      scoreboard: match.scoreboard,
+      balls: [],
+      commentaryBySeq: {},
+      chatMessages: [],
+      chatHasMore: false,
+      chatLoading: false,
+      chatLoadingOlder: false,
+      chatError: null,
+      lastContiguousSeq: 1,
+      isLoading: false,
+      isEmpty: false,
+      isOfflineCache: true,
+      cachedAt: '2026-12-25T05:00:00.000Z',
+      error: null,
+      connectionStatus: 'offline',
+      retry: vi.fn(),
+      retryChat: vi.fn(),
+      loadOlderChat: vi.fn(),
+      appendConfirmedChatMessage: vi.fn(),
+    });
+
+    render(
+      <AuthContext.Provider
+        value={{
+          user: { id: 'admin-1', name: 'Admin', email: 'admin@example.com', role: 'ADMIN' },
+          token: 'admin-jwt',
+          isAuthenticated: true,
+          isLoading: false,
+          login: vi.fn(),
+          signup: vi.fn(),
+          logout: vi.fn(),
+        }}
+      >
+        <MatchCentrePage />
+      </AuthContext.Provider>,
+    );
+
+    expect(
+      screen.getByText(/Offline cached scoreboard \(stale — last updated/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Live updates are paused\./i)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Admin Simulator Controls/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Start Simulation/i })).not.toBeInTheDocument();
   });
 });

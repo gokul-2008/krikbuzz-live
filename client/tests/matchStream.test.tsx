@@ -106,7 +106,15 @@ function makeBall(seq: number, overrides?: Partial<BallEventData>): BallEventDat
 }
 
 function StreamHarness() {
-  const { scoreboard, balls, connectionStatus, lastContiguousSeq, error } = useMatchStream('demo');
+  const {
+    scoreboard,
+    balls,
+    connectionStatus,
+    lastContiguousSeq,
+    isOfflineCache,
+    cachedAt,
+    error,
+  } = useMatchStream('demo');
   return (
     <div>
       <span data-testid="status">{connectionStatus}</span>
@@ -114,6 +122,8 @@ function StreamHarness() {
       <span data-testid="runs">{scoreboard?.innings[0]?.runs ?? -1}</span>
       <span data-testid="scoreboard-seq">{scoreboard?.lastSeq ?? -1}</span>
       <span data-testid="balls">{balls.map((b) => b.seq).join(',')}</span>
+      <span data-testid="offline-cache">{String(isOfflineCache)}</span>
+      <span data-testid="cached-at">{cachedAt ?? ''}</span>
       <span data-testid="error">{error ?? ''}</span>
     </div>
   );
@@ -123,6 +133,7 @@ describe('ScoreboardCard, CommentaryFeed, and useMatchStream', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.useFakeTimers();
+    window.localStorage.clear();
     MockWebSocket.instances = [];
     vi.stubGlobal('WebSocket', MockWebSocket as unknown as typeof WebSocket);
   });
@@ -441,5 +452,92 @@ describe('ScoreboardCard, CommentaryFeed, and useMatchStream', () => {
       window.dispatchEvent(new Event('online'));
     });
     expect(MockWebSocket.instances).toHaveLength(2);
+  });
+
+  it('persists public scoreboard snapshot without sensitive fields and hydrates it on offline reload', async () => {
+    const match = makeMatch(2, 10, 2);
+    vi.spyOn(matchApi, 'fetchDemoMatch').mockResolvedValueOnce(match);
+    vi.spyOn(matchApi, 'fetchRecentMatchBalls').mockResolvedValueOnce([makeBall(1), makeBall(2)]);
+
+    const { unmount } = render(<StreamHarness />);
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    const ws1 = MockWebSocket.instances[0]!;
+    act(() => {
+      ws1.emitOpen();
+      ws1.emitMessage({
+        type: 'ball',
+        seq: 3,
+        matchId: 'demo',
+        ball: makeBall(3),
+        scoreboard: makeMatch(3, 14, 3).scoreboard,
+      });
+    });
+
+    const storedRaw = window.localStorage.getItem('krikbuzz_offline_scoreboard:demo');
+    expect(storedRaw).not.toBeNull();
+    expect(storedRaw).toContain('"lastSeq":3');
+    expect(storedRaw).not.toContain('token');
+    expect(storedRaw).not.toContain('password');
+    expect(storedRaw).not.toContain('chatMessages');
+    expect(storedRaw).not.toContain('predictions');
+
+    unmount();
+    MockWebSocket.instances = [];
+
+    // Reopen app while offline (initial REST fetch fails)
+    vi.spyOn(matchApi, 'fetchDemoMatch').mockRejectedValueOnce(new Error('Offline'));
+
+    render(<StreamHarness />);
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('offline-cache')).toHaveTextContent('true');
+    expect(screen.getByTestId('cached-at').textContent?.length).toBeGreaterThan(0);
+    expect(screen.getByTestId('status')).toHaveTextContent('offline');
+    expect(screen.getByTestId('runs')).toHaveTextContent('14');
+    expect(screen.getByTestId('balls')).toHaveTextContent('1,2,3');
+    expect(screen.getByTestId('error')).toHaveTextContent('');
+  });
+
+  it('handles missing and corrupted offline scoreboard snapshots safely without crashing', async () => {
+    // 1. Missing snapshot -> shows error
+    vi.spyOn(matchApi, 'fetchDemoMatch').mockRejectedValueOnce(new Error('Offline'));
+    const first = render(<StreamHarness />);
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('offline-cache')).toHaveTextContent('false');
+    expect(screen.getByTestId('error')).toHaveTextContent(
+      'Unable to load match data. Please try again.',
+    );
+    first.unmount();
+
+    // 2. Corrupted JSON snapshot -> cleared from localStorage and shows error
+    window.localStorage.setItem('krikbuzz_offline_scoreboard:demo', '{bad-json');
+    vi.spyOn(matchApi, 'fetchDemoMatch').mockRejectedValueOnce(new Error('Offline'));
+
+    render(<StreamHarness />);
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(window.localStorage.getItem('krikbuzz_offline_scoreboard:demo')).toBeNull();
+    expect(screen.getByTestId('offline-cache')).toHaveTextContent('false');
+    expect(screen.getByTestId('error')).toHaveTextContent(
+      'Unable to load match data. Please try again.',
+    );
   });
 });

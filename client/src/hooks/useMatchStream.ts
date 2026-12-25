@@ -25,6 +25,10 @@ import {
   seedStreamFromRest,
   type MatchStreamState,
 } from './matchStreamReducer';
+import {
+  readOfflineScoreboardSnapshot,
+  saveOfflineScoreboardSnapshot,
+} from '../utils/offlineScoreboardCache';
 
 export type StreamConnectionStatus = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'offline';
 
@@ -72,6 +76,8 @@ export interface UseMatchStreamResult {
   lastContiguousSeq: number;
   isLoading: boolean;
   isEmpty: boolean;
+  isOfflineCache: boolean;
+  cachedAt: string | null;
   error: string | null;
   connectionStatus: StreamConnectionStatus;
   retry: () => void;
@@ -84,6 +90,8 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
   const [state, dispatch] = useReducer(streamReducer, undefined, createInitialStreamState);
   const [isLoading, setIsLoading] = useState(true);
   const [isEmpty, setIsEmpty] = useState(false);
+  const [isOfflineCache, setIsOfflineCache] = useState(false);
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<StreamConnectionStatus>('idle');
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -100,12 +108,28 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
   const unmountedRef = useRef(false);
   const initializedRef = useRef(false);
   const permanentErrorRef = useRef(false);
+  const offlineCacheRef = useRef(false);
   const lastWsErrorRef = useRef<string | null>(null);
   const connectFnRef = useRef<(isReconnect: boolean) => void>(() => undefined);
 
   useEffect(() => {
     cursorRef.current = state.lastContiguousSeq;
   }, [state.lastContiguousSeq]);
+
+  useEffect(() => {
+    offlineCacheRef.current = isOfflineCache;
+  }, [isOfflineCache]);
+
+  useEffect(() => {
+    if (isOfflineCache || !state.match || !state.scoreboard) {
+      return;
+    }
+    saveOfflineScoreboardSnapshot(matchId, {
+      match: state.match,
+      scoreboard: state.scoreboard,
+      balls: state.balls,
+    });
+  }, [matchId, isOfflineCache, state.match, state.scoreboard, state.balls]);
 
   const cleanupSocketAndTimers = useCallback(() => {
     if (reconnectTimerRef.current !== null) {
@@ -303,7 +327,14 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
     };
 
     const handleOnline = () => {
-      if (unmountedRef.current || !initializedRef.current || permanentErrorRef.current) {
+      if (unmountedRef.current || permanentErrorRef.current) {
+        return;
+      }
+      if (offlineCacheRef.current) {
+        setLoadAttempt((n) => n + 1);
+        return;
+      }
+      if (!initializedRef.current) {
         return;
       }
       cleanupSocketAndTimers();
@@ -393,6 +424,8 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
       dispatch({ type: 'RESET' });
       setIsLoading(true);
       setIsEmpty(false);
+      setIsOfflineCache(false);
+      setCachedAt(null);
       setError(null);
       setConnectionStatus('idle');
       reconnectAttemptRef.current = 0;
@@ -436,6 +469,22 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
         if (abortController.signal.aborted || unmountedRef.current) {
           return;
         }
+        const cached = readOfflineScoreboardSnapshot(matchId);
+        if (cached) {
+          const seeded = seedStreamFromRest(cached.match, cached.balls);
+          cursorRef.current = seeded.lastContiguousSeq;
+          dispatch({ type: 'SEED', match: cached.match, balls: cached.balls });
+          dispatch({
+            type: 'RECONCILE',
+            match: { ...cached.match, scoreboard: cached.scoreboard },
+          });
+          setIsOfflineCache(true);
+          setCachedAt(cached.cachedAt);
+          setError(null);
+          setIsLoading(false);
+          setConnectionStatus('offline');
+          return;
+        }
         setError(
           err instanceof ApiClientError
             ? err.message
@@ -473,6 +522,8 @@ export function useMatchStream(matchId = 'demo'): UseMatchStreamResult {
     lastContiguousSeq: state.lastContiguousSeq,
     isLoading,
     isEmpty,
+    isOfflineCache,
+    cachedAt,
     error,
     connectionStatus,
     retry,

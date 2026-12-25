@@ -42,6 +42,8 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
     chatError,
     isLoading,
     isEmpty,
+    isOfflineCache,
+    cachedAt,
     error,
     connectionStatus,
     retry,
@@ -134,33 +136,56 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
         connectionStatus={connectionStatus}
       />
 
-      {connectionStatus === 'reconnecting' && (
+      {isOfflineCache ? (
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
         >
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
-          <span>
-            Live updates are reconnecting. Previously loaded match data remains visible.
-          </span>
+          <div className="flex items-start gap-2.5">
+            <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+            <span>
+              Offline cached scoreboard (stale — last updated{' '}
+              {cachedAt ? new Date(cachedAt).toLocaleString() : 'recently'}). Live updates are
+              paused.
+            </span>
+          </div>
+          <Button variant="secondary" size="sm" onClick={retry}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
+          </Button>
         </div>
+      ) : (
+        <>
+          {connectionStatus === 'reconnecting' && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+              <span>
+                Live updates are reconnecting. Previously loaded match data remains visible.
+              </span>
+            </div>
+          )}
+
+          {connectionStatus === 'offline' && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+            >
+              <WifiOff className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+              <span>
+                Live updates are temporarily unavailable. Previously loaded match data remains visible.
+              </span>
+            </div>
+          )}
+        </>
       )}
 
-      {connectionStatus === 'offline' && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
-        >
-          <WifiOff className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
-          <span>
-            Live updates are temporarily unavailable. Previously loaded match data remains visible.
-          </span>
-        </div>
-      )}
-
-      <AdminControls match={match} />
+      {!isOfflineCache && <AdminControls match={match} />}
 
       <div
         role="tablist"

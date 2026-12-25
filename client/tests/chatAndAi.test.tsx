@@ -735,4 +735,213 @@ describe('Stage 6.5: Chat, Commentary & Ask-the-Match', () => {
       }
     }
   });
+
+  describe('Voice Ask the Match', () => {
+    const winRecord = window as unknown as Record<string, unknown>;
+    const origSpeechRecognition = winRecord.SpeechRecognition;
+    const origWebkitSpeechRecognition = winRecord.webkitSpeechRecognition;
+    const origSpeechSynthesis = winRecord.speechSynthesis;
+    const origUtterance = (globalThis as Record<string, unknown>).SpeechSynthesisUtterance;
+
+    afterEach(() => {
+      winRecord.SpeechRecognition = origSpeechRecognition;
+      winRecord.webkitSpeechRecognition = origWebkitSpeechRecognition;
+      Object.defineProperty(window, 'speechSynthesis', {
+        value: origSpeechSynthesis,
+        configurable: true,
+        writable: true,
+      });
+      (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = origUtterance;
+    });
+
+    function installMockSpeechApis() {
+      const instances: Array<{
+        lang: string;
+        continuous: boolean;
+        interimResults: boolean;
+        maxAlternatives: number;
+        onresult: ((e: unknown) => void) | null;
+        onerror: ((e: unknown) => void) | null;
+        onend: (() => void) | null;
+        start: ReturnType<typeof vi.fn>;
+        stop: ReturnType<typeof vi.fn>;
+        abort: ReturnType<typeof vi.fn>;
+      }> = [];
+
+      class MockSpeechRecognition {
+        lang = '';
+        continuous = true;
+        interimResults = true;
+        maxAlternatives = 0;
+        onresult: ((e: unknown) => void) | null = null;
+        onerror: ((e: unknown) => void) | null = null;
+        onend: (() => void) | null = null;
+        start = vi.fn();
+        stop = vi.fn();
+        abort = vi.fn();
+
+        constructor() {
+          instances.push(this);
+        }
+      }
+
+      const speakSpy = vi.fn();
+      const cancelSpy = vi.fn();
+
+      class MockUtterance {
+        text: string;
+        lang = '';
+        onend: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        constructor(text: string) {
+          this.text = text;
+        }
+      }
+
+      winRecord.webkitSpeechRecognition = MockSpeechRecognition;
+      Object.defineProperty(window, 'speechSynthesis', {
+        value: { speak: speakSpy, cancel: cancelSpy },
+        configurable: true,
+        writable: true,
+      });
+      (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = MockUtterance;
+
+      return { instances, speakSpy, cancelSpy };
+    }
+
+    it('gracefully hides voice controls when SpeechRecognition and speechSynthesis are unavailable while keeping text Ask working', async () => {
+      delete winRecord.SpeechRecognition;
+      delete winRecord.webkitSpeechRecognition;
+      Object.defineProperty(window, 'speechSynthesis', {
+        value: undefined,
+        configurable: true,
+        writable: true,
+      });
+
+      const askSpy = vi.spyOn(askApi, 'askMatchQuestion').mockResolvedValueOnce({
+        answer: 'India is 120/2 after 14.0 overs.',
+      });
+
+      renderWithAuth(<AskMatchPanel matchId="demo" />);
+
+      expect(screen.queryByRole('button', { name: /voice/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /read answers aloud/i })).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText('Ask a question about this match'), {
+        target: { value: 'What is the score?' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Submit match question' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('India is 120/2 after 14.0 overs.')).toBeInTheDocument();
+      });
+      expect(askSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts one-shot en-IN recognition, populates input without auto-submitting, and submits once on user Ask', async () => {
+      const { instances } = installMockSpeechApis();
+      const askSpy = vi.spyOn(askApi, 'askMatchQuestion').mockResolvedValueOnce({
+        answer: 'India is 95/1 after 10.2 overs.',
+      });
+
+      renderWithAuth(<AskMatchPanel matchId="demo" />);
+
+      const micBtn = screen.getByRole('button', { name: 'Start voice question' });
+      expect(micBtn).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.click(micBtn);
+
+      expect(instances).toHaveLength(1);
+      const rec = instances[0]!;
+      expect(rec.lang).toBe('en-IN');
+      expect(rec.continuous).toBe(false);
+      expect(rec.interimResults).toBe(false);
+      expect(rec.start).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('status')).toHaveTextContent(/Listening/i);
+      expect(screen.getByRole('button', { name: 'Stop voice input' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+
+      act(() => {
+        rec.onresult?.({
+          results: [{ isFinal: true, 0: { transcript: 'What is India score now' } }],
+        });
+        rec.onend?.();
+      });
+
+      const input = screen.getByLabelText('Ask a question about this match') as HTMLInputElement;
+      expect(input.value).toBe('What is India score now');
+      // Must NOT auto-submit
+      expect(askSpy).not.toHaveBeenCalled();
+
+      // User can edit and submit once
+      fireEvent.change(input, { target: { value: 'What is India score?' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Submit match question' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('India is 95/1 after 10.2 overs.')).toBeInTheDocument();
+      });
+      expect(askSpy).toHaveBeenCalledTimes(1);
+      expect(askSpy).toHaveBeenCalledWith('demo', 'What is India score?', 'jwt-token');
+    });
+
+    it('handles speech recognition errors gracefully without crashing or calling Ask API', () => {
+      const { instances } = installMockSpeechApis();
+      const askSpy = vi.spyOn(askApi, 'askMatchQuestion');
+
+      renderWithAuth(<AskMatchPanel matchId="demo" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Start voice question' }));
+
+      const rec = instances[0]!;
+      act(() => {
+        rec.onerror?.({ error: 'not-allowed' });
+      });
+
+      expect(screen.getByRole('alert')).toHaveTextContent(/Microphone permission denied/i);
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(askSpy).not.toHaveBeenCalled();
+    });
+
+    it('speaks actual answer on Listen, cancels on Stop, and cleans up recognition and speech on unmount', async () => {
+      const { instances, speakSpy, cancelSpy } = installMockSpeechApis();
+      vi.spyOn(askApi, 'askMatchQuestion').mockResolvedValueOnce({
+        answer: 'Australia needs 42 runs from 24 balls.',
+      });
+
+      const { unmount } = renderWithAuth(<AskMatchPanel matchId="demo" />);
+
+      const toggleBtn = screen.getByRole('button', { name: 'Read answers aloud' });
+      expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
+
+      fireEvent.change(screen.getByLabelText('Ask a question about this match'), {
+        target: { value: 'How many runs needed?' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Submit match question' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Australia needs 42 runs from 24 balls.')).toBeInTheDocument();
+      });
+      expect(speakSpy).not.toHaveBeenCalled();
+
+      // Click Listen on the answer card
+      fireEvent.click(screen.getByRole('button', { name: 'Listen to answer' }));
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+      expect(speakSpy).toHaveBeenCalledTimes(1);
+      const spokenUtterance = speakSpy.mock.calls[0]![0] as { text: string; lang: string };
+      expect(spokenUtterance.text).toBe('Australia needs 42 runs from 24 balls.');
+      expect(spokenUtterance.lang).toBe('en-IN');
+
+      // Click Stop
+      fireEvent.click(screen.getByRole('button', { name: 'Stop reading answer' }));
+      expect(cancelSpy).toHaveBeenCalledTimes(2);
+
+      // Start listening then unmount -> must abort recognition and cancel speech
+      fireEvent.click(screen.getByRole('button', { name: 'Start voice question' }));
+      const rec = instances[0]!;
+      unmount();
+      expect(rec.abort).toHaveBeenCalled();
+      expect(cancelSpy).toHaveBeenCalledTimes(3);
+    });
+  });
 });

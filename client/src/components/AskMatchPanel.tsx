@@ -1,6 +1,7 @@
-import { Loader2, Send, Sparkles } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { Loader2, Mic, MicOff, Send, Sparkles, Square, Volume2, VolumeX } from 'lucide-react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { useAuth } from '../hooks/useAuth';
+import { useSpeechControls } from '../hooks/useSpeechControls';
 import { ApiClientError } from '../services/apiClient';
 import { askMatchQuestion } from '../services/askApi';
 import type { ScoreboardSummary } from '../types/api';
@@ -36,11 +37,34 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
   const [error, setError] = useState<string | null>(null);
   const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null);
   const [history, setHistory] = useState<QaItem[]>([]);
+  const [autoSpeak, setAutoSpeak] = useState(false);
+
+  const handleTranscript = useCallback((transcript: string) => {
+    setQuestion(transcript.slice(0, 300));
+    setError(null);
+  }, []);
+
+  const {
+    recognitionSupported,
+    synthesisSupported,
+    isListening,
+    voiceError,
+    speakingItemId,
+    startListening,
+    stopListening,
+    abortListening,
+    clearVoiceError,
+    speakText,
+    stopSpeaking,
+  } = useSpeechControls({ onTranscript: handleTranscript });
 
   const submitQuestion = async (rawQuestion: string) => {
     if (!token) {
       return;
     }
+
+    abortListening();
+    clearVoiceError();
 
     const trimmed = rawQuestion.trim();
     if (trimmed.length < 3 || trimmed.length > 300) {
@@ -56,9 +80,10 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
     try {
       const res = await askMatchQuestion(matchId, trimmed, token);
       const isRefusal = res.answer.startsWith('I cannot answer that from the available match data');
+      const itemId = Date.now() + history.length;
       setHistory((prev) => [
         {
-          id: Date.now() + prev.length,
+          id: itemId,
           question: trimmed,
           answer: res.answer,
           isRefusal,
@@ -69,6 +94,9 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
         ...prev,
       ]);
       setQuestion('');
+      if (autoSpeak && synthesisSupported) {
+        speakText(res.answer, itemId);
+      }
     } catch (err) {
       if (err instanceof ApiClientError) {
         if (err.status === 401) {
@@ -97,14 +125,43 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
 
   return (
     <Card>
-      <div className="mb-3">
-        <h2 className="flex items-center gap-2 text-base font-semibold text-white">
-          <Sparkles className="h-4 w-4 text-rose-400" aria-hidden="true" />
-          Ask the Match (Grounded AI)
-        </h2>
-        <p className="text-xs text-slate-400">
-          Answers are grounded strictly in stored Match and Ball records.
-        </p>
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+            <Sparkles className="h-4 w-4 text-rose-400" aria-hidden="true" />
+            Ask the Match (Grounded AI)
+          </h2>
+          <p className="text-xs text-slate-400">
+            Answers are grounded strictly in stored Match and Ball records.
+          </p>
+        </div>
+
+        {isAuthenticated && synthesisSupported && (
+          <button
+            type="button"
+            aria-label="Read answers aloud"
+            aria-pressed={autoSpeak}
+            onClick={() => {
+              const next = !autoSpeak;
+              setAutoSpeak(next);
+              if (!next) {
+                stopSpeaking();
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+              autoSpeak
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
+            }`}
+          >
+            {autoSpeak ? (
+              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            <span>Read aloud</span>
+          </button>
+        )}
       </div>
 
       {!isAuthenticated ? (
@@ -134,6 +191,19 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
               </button>
             ))}
           </div>
+
+          {voiceError && <ErrorMessage message={voiceError} />}
+
+          {isListening && (
+            <p
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300"
+            >
+              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" aria-hidden="true" />
+              Listening... speak your match question, then review or press Ask.
+            </p>
+          )}
 
           {error && (
             <div className="space-y-2">
@@ -165,6 +235,23 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
               placeholder="Ask about score, batters, overs..."
               className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400"
             />
+            {recognitionSupported && (
+              <Button
+                type="button"
+                size="sm"
+                variant={isListening ? 'danger' : 'secondary'}
+                disabled={asking}
+                aria-label={isListening ? 'Stop voice input' : 'Start voice question'}
+                aria-pressed={isListening}
+                onClick={isListening ? stopListening : startListening}
+              >
+                {isListening ? (
+                  <MicOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                )}
+              </Button>
+            )}
             <Button
               type="submit"
               size="sm"
@@ -191,7 +278,37 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
                       : 'border-slate-800 bg-slate-950/70'
                   }`}
                 >
-                  <p className="font-semibold text-slate-300">Q: {item.question}</p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-semibold text-slate-300">Q: {item.question}</p>
+                    {synthesisSupported && (
+                      <button
+                        type="button"
+                        aria-label={
+                          speakingItemId === item.id
+                            ? 'Stop reading answer'
+                            : 'Listen to answer'
+                        }
+                        onClick={() =>
+                          speakingItemId === item.id
+                            ? stopSpeaking()
+                            : speakText(item.answer, item.id)
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:border-emerald-400 hover:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                      >
+                        {speakingItemId === item.id ? (
+                          <>
+                            <Square className="h-3 w-3" aria-hidden="true" />
+                            <span>Stop</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="h-3 w-3" aria-hidden="true" />
+                            <span>Listen</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                   <p className="mt-1.5 text-sm text-slate-100">{item.answer}</p>
                   {item.snapshotScoreboard && (() => {
                     const innNo = item.snapshotInnings ?? item.snapshotScoreboard.currentInnings;

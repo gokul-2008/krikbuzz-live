@@ -103,3 +103,89 @@ self.addEventListener('fetch', (event) => {
       .catch(async () => (await caches.match(request)) ?? Response.error()),
   );
 });
+
+function sanitizeNotificationUrl(rawUrl) {
+  if (typeof rawUrl !== 'string') {
+    return '/';
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+    return '/';
+  }
+  try {
+    const resolved = new URL(trimmed, self.location.origin);
+    if (resolved.origin !== self.location.origin) {
+      return '/';
+    }
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return '/';
+  }
+}
+
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Krikbuzz Live — WICKET!',
+    body: 'A wicket just fell in the live match.',
+    tag: 'krikbuzz-wicket',
+    url: '/',
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') {
+        if (typeof parsed.title === 'string' && parsed.title.trim()) {
+          payload.title = parsed.title;
+        }
+        if (typeof parsed.body === 'string' && parsed.body.trim()) {
+          payload.body = parsed.body;
+        }
+        if (typeof parsed.tag === 'string' && parsed.tag.trim()) {
+          payload.tag = parsed.tag;
+        }
+        if (typeof parsed.url === 'string') {
+          payload.url = sanitizeNotificationUrl(parsed.url);
+        }
+      }
+    } catch {
+      const text = event.data.text();
+      if (text) {
+        payload.body = text;
+      }
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      tag: payload.tag,
+      data: { url: sanitizeNotificationUrl(payload.url) },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = sanitizeNotificationUrl(
+    event.notification.data && typeof event.notification.data.url === 'string'
+      ? event.notification.data.url
+      : '/',
+  );
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    }),
+  );
+});

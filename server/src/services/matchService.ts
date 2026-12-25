@@ -4,6 +4,7 @@ import { Match, type MatchFormat, type MatchStatus } from '../models/Match.js';
 import { liveHub } from '../websocket/liveHub.js';
 import { generateAndPublishCommentary } from './commentaryService.js';
 import { scorePredictionsForOver } from './predictionService.js';
+import { notifyWicketSubscribers } from './pushService.js';
 import {
   applyDelivery,
   buildScoreboard,
@@ -58,6 +59,7 @@ export async function recordBall(
   const session = await mongoose.startSession();
   let result: RecordBallResult | undefined;
   let completedOver: { innings: 1 | 2; over: number } | undefined;
+  let matchTitle = normalizedMatchId;
 
   try {
     await session.withTransaction(async () => {
@@ -65,6 +67,7 @@ export async function recordBall(
       if (!matchDoc) {
         throw new MatchNotFoundError(normalizedMatchId);
       }
+      matchTitle = matchDoc.title ?? normalizedMatchId;
 
       const currentState: MatchScoringState = {
         matchId: matchDoc.matchId,
@@ -168,6 +171,20 @@ export async function recordBall(
       );
     },
   );
+
+  if (publicBall.wicket.isWicket) {
+    void notifyWicketSubscribers(
+      normalizedMatchId,
+      publicBall,
+      result.scoreboard,
+      matchTitle,
+    ).catch((error) => {
+      console.error(
+        `Wicket push notification failed for ${normalizedMatchId} seq ${publicBall.seq}:`,
+        error instanceof Error ? error.message : 'Unknown error',
+      );
+    });
+  }
 
   if (completedOver) {
     try {

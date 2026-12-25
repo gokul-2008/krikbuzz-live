@@ -9,7 +9,9 @@ import { ChatMessage } from './models/ChatMessage.js';
 import { Commentary } from './models/Commentary.js';
 import { Match } from './models/Match.js';
 import { Prediction } from './models/Prediction.js';
+import { PushSubscription } from './models/PushSubscription.js';
 import { User } from './models/User.js';
+import { WicketNotification } from './models/WicketNotification.js';
 import { ensureDemoMatch } from './services/matchService.js';
 import { reconcilePendingPredictions } from './services/predictionService.js';
 import { matchSimulator } from './simulator/matchSimulator.js';
@@ -30,6 +32,8 @@ export async function startServer(): Promise<http.Server | undefined> {
     await Prediction.init();
     await Commentary.init();
     await ChatMessage.init();
+    await PushSubscription.init();
+    await WicketNotification.init();
     await ensureDemoMatch();
     await reconcilePendingPredictions();
   } catch (error) {

@@ -101,3 +101,9 @@ export const askRateLimiter = new SlidingWindowRateLimiter({
   maxRequests: 10,
   maxKeys: DEFAULT_MAX_KEYS,
 });
+
+export const pushRateLimiter = new SlidingWindowRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 10,
+  maxKeys: DEFAULT_MAX_KEYS,
+});

@@ -7,6 +7,7 @@ import { FanChatPanel } from '../components/FanChatPanel';
 import { LeaderboardCard } from '../components/LeaderboardCard';
 import { PredictionPanel } from '../components/PredictionPanel';
 import { ScoreboardCard } from '../components/ScoreboardCard';
+import { WicketAlertsButton } from '../components/WicketAlertsButton';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -186,6 +187,8 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
       )}
 
       {!isOfflineCache && <AdminControls match={match} />}
+
+      <WicketAlertsButton matchId={match.matchId} isOfflineCache={isOfflineCache} />
 
       <div
         role="tablist"

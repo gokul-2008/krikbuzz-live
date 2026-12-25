@@ -1,6 +1,6 @@
 import net from 'node:net';
 import mongoose from 'mongoose';
-import webPush from 'web-push';
+import { sendNotification } from 'web-push';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { pushRateLimiter, type SlidingWindowRateLimiter } from '../middleware/rateLimit.js';
@@ -359,7 +359,7 @@ export async function notifyWicketSubscribers(
   }
 
   const payload = buildPublicWicketNotificationPayload(matchTitle, ball, scoreboard);
-  const sender = options.sender ?? webPush;
+  const sender: PushSender = options.sender ?? { sendNotification };
   const vapidDetails = {
     subject: env.VAPID_SUBJECT,
     publicKey: env.VAPID_PUBLIC_KEY,

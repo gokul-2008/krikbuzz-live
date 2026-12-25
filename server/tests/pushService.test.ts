@@ -680,4 +680,9 @@ describe('Web Push Wicket Notifications', () => {
     );
     expect(warnSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('imports web-push using ESM named export sendNotification rather than a default export', async () => {
+    const webPushModule = await import('web-push');
+    expect(typeof webPushModule.sendNotification).toBe('function');
+  });
 });

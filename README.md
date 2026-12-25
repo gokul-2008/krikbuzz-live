@@ -43,6 +43,13 @@ Krikbuzz Live solves these with:
 | **M6 — AI Features** | Selective Gemini ball commentary with deterministic fallback (`GEMINI` / `FALLBACK`), AI + local fallback chat moderation, and grounded **Ask-the-Match** (`POST /api/matches/:id/ask`) returning `{ answer, matchId, lastSeq, currentInnings, scoreboard }`. |
 | **M7 — Product Quality** | Mobile-first dark sports dashboard with responsive 5-tab mobile navigation (`All`, `Feed`, `Predict`, `Chat`, `Ask AI`), keyboard tab navigation (`ArrowLeft`, `ArrowRight`, `Home`, `End`), `aria-label`ed inputs/controls, and loading/empty/retryable-error states. |
 
+### Bonus & Advanced Capabilities
+
+- **Structural Match Centre Analytics (`OverStrip.tsx`, `InningsAnalysis.tsx`, `matchAnalytics.ts`):** Interactive innings **Over Strip** integrated into the scoreboard (highlighting played, current, wicket, and next predictable overs), **Innings Analysis** charts (**Runs/Over**, **Worm**, and **Wickets** timeline with scoreboard validation and partial-history guards), and over-grouped `CommentaryFeed` with demo-cycle isolation (`mergeAndIsolateCycleBalls`).
+- **PWA & Offline Scorecard (`sw.js`, `manifest.webmanifest`, `offlineScoreboardCache.ts`):** Installable Progressive Web App that caches the app shell (network-first navigation, cache-first static assets, never caching `/api/*`, `/ws*`, or `Authorization` requests) and persists only public `{ match, scoreboard, balls, cachedAt }` snapshots for offline viewing with a stale-cache indicator.
+- **Wicket Web Push Notifications (`WicketAlertsButton.tsx`, `pushService.ts`, `pushController.ts`):** Opt-in Web Push alerts for authenticated fans using VAPID keys, strict push-provider hostname allowlisting + SSRF validation, atomic per-wicket idempotency (`matchId` + `seq`), and automatic `404`/`410` expired-subscription cleanup.
+- **Voice Ask the Match (`useSpeechControls.ts`, `AskMatchPanel.tsx`):** Browser `SpeechRecognition` / `webkitSpeechRecognition` (`en-IN`, one-shot, editable before submit) and optional `speechSynthesis` read-aloud toggle with accessible fallbacks.
+
 ---
 
 ## AI Features & Safeguards
@@ -69,7 +76,7 @@ flowchart LR
   User["Mobile / Desktop Browser - React + Vite + Tailwind (Vercel)"]
 
   subgraph Backend["Persistent Node.js Backend (Render - Single Instance)"]
-    API["Express 5 REST API (Auth, Matches, Predictions, Chat, Ask, Admin)"]
+    API["Express 5 REST API (Auth, Matches, Predictions, Chat, Ask, Push, Admin)"]
     WS["Native WebSocket Hub (/ws: Replay, Buffering, Heartbeat)"]
     Sim["Demo Match Simulator (2500ms Tick Loop)"]
     Limit["In-Memory Rate Limiter and Commentary Cooldown"]
@@ -93,7 +100,7 @@ flowchart LR
 ## Technology Stack
 
 - **Frontend:** React 19, Vite 8, TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`
-- **Backend:** Node.js, Express 5, TypeScript (`NodeNext` ESM), native WebSocket (`ws`)
+- **Backend:** Node.js, Express 5, TypeScript (`NodeNext` ESM), native WebSocket (`ws`), `web-push`
 - **Database:** MongoDB Atlas, Mongoose 9 (multi-document transactions + compound unique indexes)
 - **AI:** Google Gemini API (`@google/genai`, configurable `GEMINI_MODEL`, default `gemini-3.5-flash-lite`)
 - **Security & Validation:** `jsonwebtoken` (`HS256`), `bcryptjs` (12 rounds), `zod`, `cors`
@@ -108,28 +115,29 @@ flowchart LR
 krikbuzz-live/
 ├── client/                     # React + Vite + Tailwind frontend workspace
 │   ├── e2e/                    # Playwright browser tests
+│   ├── public/                 # PWA manifest, icons, and service worker (sw.js)
 │   ├── src/
-│   │   ├── components/         # Scoreboard, Commentary, Prediction, Leaderboard, Chat, Ask AI, Admin
+│   │   ├── components/         # Scoreboard, OverStrip, InningsAnalysis, Commentary, Prediction, Leaderboard, Chat, Ask AI, WicketAlertsButton, Admin
 │   │   ├── config/             # Frontend API/WS base URL resolution
 │   │   ├── context/            # AuthContext (JWT session state)
-│   │   ├── hooks/              # useMatchStream & matchStreamReducer
+│   │   ├── hooks/              # useMatchStream, matchStreamReducer, useInningsBalls, useSpeechControls
 │   │   ├── pages/              # MatchCentrePage
-│   │   ├── services/           # Typed REST API clients
+│   │   ├── services/           # Typed REST API clients (including pushApi)
 │   │   ├── types/              # Shared frontend API/WS types
-│   │   └── utils/              # Cricket & prediction helpers
+│   │   └── utils/              # Cricket, prediction, matchAnalytics & offlineScoreboardCache helpers
 │   ├── tests/                  # Vitest + Testing Library unit/component tests
 │   ├── playwright.config.ts
-│   ├── vercel.json             # Vercel SPA routing config
+│   ├── vercel.json             # Vercel SPA routing & /sw.js Cache-Control config
 │   └── vite.config.ts          # Dev proxy (/api -> :4000, /ws -> ws://:4000)
 ├── server/                     # Express + ws + Mongoose backend workspace
 │   ├── src/
 │   │   ├── config/             # Root .env loader (dotenv + Zod) & MongoDB connection
-│   │   ├── controllers/        # Auth, Match, Prediction, Chat, Ask handlers
+│   │   ├── controllers/        # Auth, Match, Prediction, Chat, Ask, Push handlers
 │   │   ├── middleware/         # JWT auth, fresh DB role check, sliding-window rate limiter
-│   │   ├── models/             # User, Match, Ball, Prediction, Commentary, ChatMessage
+│   │   ├── models/             # User, Match, Ball, Prediction, Commentary, ChatMessage, PushSubscription, WicketNotification
 │   │   ├── routes/             # /api/auth and /api/matches routers
 │   │   ├── scripts/            # seedAdmin.ts CLI for safe ADMIN provisioning
-│   │   ├── services/           # Scoring, Match, Prediction, Chat, Commentary, Ask, Gemini
+│   │   ├── services/           # Scoring, Match, Prediction, Chat, Commentary, Ask, Push, Gemini
 │   │   ├── simulator/          # MatchSimulator (2500ms demo loop)
 │   │   ├── utils/              # bcrypt & HS256 JWT helpers
 │   │   ├── websocket/          # LiveHub (/ws replay, ordering, gap recovery, heartbeat)
@@ -159,6 +167,9 @@ krikbuzz-live/
 | `GET /api/matches/:id/chat?limit=<n>&before=<id>` | Public | Returns chronological approved chat history with cursor pagination |
 | `POST /api/matches/:id/chat` | `Bearer JWT` | Moderates and posts `{ text }` (`201`, `422` rejected, `429` rate limit) |
 | `POST /api/matches/:id/ask` | `Bearer JWT` | Grounded Q&A `{ question }` returning `{ answer, matchId, lastSeq, currentInnings, scoreboard }` (rate-limited to 10 requests per 60 seconds; exceeding the limit returns `HTTP 429`) |
+| `GET /api/matches/:id/push/vapid-key` | Public | Returns `{ configured, publicKey }` for Web Push subscription setup |
+| `POST /api/matches/:id/push/subscribe` | `Bearer JWT` (`FAN` / `ADMIN`) | Validates & stores a browser Web Push subscription (`201`, `400`, `404`, `409`, `429`, `503`) |
+| `POST /api/matches/:id/push/unsubscribe` | `Bearer JWT` | Removes the user's Web Push subscription for the given endpoint (`200`, `400`) |
 | `POST /api/matches/:id/simulate` | `ADMIN` (DB-checked) | Starts or stops demo simulation (`{ action: "start" \| "stop" }`) |
 
 ### WebSocket Stream (`WS /ws?matchId=demo&since=<seq>`)
@@ -224,6 +235,9 @@ krikbuzz-live/
 | `GEMINI_API_KEY` | Backend | Optional; enables live Gemini commentary, moderation, and Ask AI |
 | `GEMINI_MODEL` | Backend | `gemini-3.5-flash-lite` |
 | `GEMINI_COMMENTARY_COOLDOWN_MS` | Backend | `60000` (cooldown after Gemini `HTTP 429`) |
+| `VAPID_PUBLIC_KEY` | Backend | Optional; Web Push VAPID public key (generate with `npx web-push generate-vapid-keys`) |
+| `VAPID_PRIVATE_KEY` | Backend | Optional; Web Push VAPID private key (keep server-side only) |
+| `VAPID_SUBJECT` | Backend | Optional; Web Push VAPID `mailto:` subject (required with VAPID keys to enable push) |
 | `VITE_API_BASE_URL` | Frontend | Empty in local dev (uses Vite proxy); set to Render `https://...` URL on Vercel |
 | `VITE_WS_BASE_URL` | Frontend | Optional; derives `wss://...` from `VITE_API_BASE_URL` if unset |
 
@@ -236,13 +250,13 @@ krikbuzz-live/
 | Check | Command | Latest Verified Scope & Notes |
 | :--- | :--- | :--- |
 | **Backend typecheck** | `npm run typecheck` | `tsc --noEmit` — **Passed** (0 errors) |
-| **Backend tests** | `npm test` | Vitest — **17 files, 137 tests passed** (unit & Supertest with mocked Mongoose/Gemini; `liveHub.test.ts` uses real `ws` sockets) |
-| **Frontend tests** | `npm --workspace=client run test` | Vitest (JSDOM) — **5 files, 30 tests passed** (mocked APIs & WebSocket) |
+| **Backend tests** | `npm test` | Vitest — **18 files, 152 tests passed** (unit & Supertest with mocked Mongoose/Gemini; `liveHub.test.ts` uses real `ws` sockets) |
+| **Frontend tests** | `npm --workspace=client run test` | Vitest (JSDOM) — **7 files, 48 tests passed** (mocked APIs & WebSocket) |
 | **Frontend lint** | `npm run lint` | ESLint — **Passed** (0 errors, 0 warnings) |
 | **Production build** | `npm run build` | `server` `tsc` + `client` `tsc -b && vite build` — **Passed** |
-| **Playwright E2E** | `cd client && npx playwright test -c playwright.config.ts` | **3 E2E tests passed** (`390×844` mobile, `1280×800` desktop, API error state) prior to the latest `CommentaryFeed.tsx` height/scroll-anchor adjustment |
+| **Playwright E2E** | `cd client && npx playwright test -c playwright.config.ts` | **3 E2E tests passed** (`390×844` mobile, `1280×800` desktop, API error state) prior to the structural Match Centre redesign and `WicketAlertsButton` localhost fix |
 
-> **Verification Transparency:** Automated unit/route suites mock MongoDB models and Gemini clients for determinism. Live connectivity with MongoDB Atlas (`krikbuzz_live_dev`) and `gemini-3.5-flash-lite` was verified via controlled diagnostics, while live production verification of recent post-audit edits (including mobile `CommentaryFeed` scroll stability) depends on redeploying the latest commits to Render and Vercel.
+> **Verification Transparency:** Automated unit/route suites mock MongoDB models and Gemini clients for determinism. Live connectivity with MongoDB Atlas (`krikbuzz_live_dev`) and `gemini-3.5-flash-lite` was verified via controlled diagnostics, while live production verification of recent post-audit edits depends on deploying the latest commits to Render and Vercel.
 
 ---
 
@@ -251,10 +265,10 @@ krikbuzz-live/
 1. **MongoDB Atlas:** Create a dedicated production database (e.g., `/krikbuzz_live_prod` in `MONGODB_URI`) and configure Network Access for your backend host.
 2. **Backend (Render — Persistent Single Instance):**
    - Uses [`render.yaml`](file:///C:/Users/Gokul.B/krikbuzz-live/render.yaml): `numInstances: 1`, build `npm ci && npm --workspace=server run build`, start `npm --workspace=server run start`, health check `/api/health`.
-   - Configure secret environment variables in Render (`MONGODB_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, `CLIENT_URL`).
+   - Configure secret environment variables in Render (`MONGODB_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, `CLIENT_URL`) and optional Web Push variables (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`).
 3. **Seed Production Admin:** Run `npm run admin:seed --workspace=server` once against the production `MONGODB_URI` using transient shell variables.
 4. **Frontend (Vercel):**
-   - Set **Root Directory** to `client` (uses [`client/vercel.json`](file:///C:/Users/Gokul.B/krikbuzz-live/client/vercel.json) SPA rewrite excluding `/api` and `/ws`).
+   - Set **Root Directory** to `client` (uses [`client/vercel.json`](file:///C:/Users/Gokul.B/krikbuzz-live/client/vercel.json) SPA rewrite excluding `/api` and `/ws`, plus `Cache-Control: public, max-age=0, must-revalidate` for `/sw.js`).
    - Set **Install Command** override to `npm install` (prevents `npm install --prefix ..` workspace root lookup error when Root Directory is `client`).
    - Set `VITE_API_BASE_URL` and `VITE_WS_BASE_URL` to your Render `https://` and `wss://` URLs, and update Render's `CLIENT_URL` to match the Vercel origin.
 

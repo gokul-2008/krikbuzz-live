@@ -22,6 +22,7 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+client/screenshots/
 
 # OS & Editor files
 .DS_Store

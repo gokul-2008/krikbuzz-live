@@ -16,6 +16,54 @@ export interface WicketAlertsButtonProps {
   compact?: boolean;
 }
 
+const SW_READY_TIMEOUT_MS = 8000;
+
+class ServiceWorkerSetupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ServiceWorkerSetupError';
+  }
+}
+
+async function ensureServiceWorkerReady(): Promise<ServiceWorkerRegistration> {
+  const sw = navigator.serviceWorker;
+  if (typeof sw.getRegistration === 'function') {
+    const existing = await sw.getRegistration();
+    if (!existing) {
+      if (typeof sw.register !== 'function') {
+        throw new ServiceWorkerSetupError(
+          'Service worker registration is unavailable in this browser.',
+        );
+      }
+      try {
+        await sw.register('/sw.js');
+      } catch {
+        throw new ServiceWorkerSetupError('Could not register the notification service worker.');
+      }
+    }
+  }
+
+  let timeoutId: number | undefined;
+  try {
+    return await Promise.race([
+      sw.ready,
+      new Promise<never>((_, reject) => {
+        timeoutId = window.setTimeout(() => {
+          reject(
+            new ServiceWorkerSetupError(
+              'Service worker did not become ready in time. Please reload and try again.',
+            ),
+          );
+        }, SW_READY_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    if (timeoutId !== undefined) {
+      window.clearTimeout(timeoutId);
+    }
+  }
+}
+
 function isPushSupported(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -46,8 +94,14 @@ export function WicketAlertsButton({
     }
 
     let cancelled = false;
-    void navigator.serviceWorker.ready
-      .then((reg) => reg.pushManager.getSubscription())
+    const sw = navigator.serviceWorker;
+    const registrationPromise =
+      typeof sw.getRegistration === 'function'
+        ? sw.getRegistration().then((reg) => reg ?? null)
+        : sw.ready;
+
+    void registrationPromise
+      .then((reg) => (reg ? reg.pushManager.getSubscription() : null))
       .then((sub) => {
         if (!cancelled) {
           setIsSubscribed(Boolean(sub));
@@ -115,7 +169,7 @@ export function WicketAlertsButton({
         return;
       }
 
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await ensureServiceWorkerReady();
       let subscription = await registration.pushManager.getSubscription();
       if (!subscription) {
         subscription = await registration.pushManager.subscribe({
@@ -141,7 +195,7 @@ export function WicketAlertsButton({
       if (err instanceof ApiClientError && err.status === 401) {
         logout();
         setStatusMessage('Session expired. Please log in again to enable alerts.');
-      } else if (err instanceof ApiClientError) {
+      } else if (err instanceof ApiClientError || err instanceof ServiceWorkerSetupError) {
         setStatusMessage(err.message);
       } else {
         setStatusMessage('Unable to enable wicket alerts right now.');
@@ -159,7 +213,7 @@ export function WicketAlertsButton({
     setStatusMessage(null);
 
     try {
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await ensureServiceWorkerReady();
       const subscription = await registration.pushManager.getSubscription();
       if (subscription) {
         const endpoint = subscription.endpoint;
@@ -172,7 +226,7 @@ export function WicketAlertsButton({
       if (err instanceof ApiClientError && err.status === 401) {
         logout();
         setStatusMessage('Session expired. Please log in again.');
-      } else if (err instanceof ApiClientError) {
+      } else if (err instanceof ApiClientError || err instanceof ServiceWorkerSetupError) {
         setStatusMessage(err.message);
       } else {
         setStatusMessage('Unable to disable wicket alerts right now.');
@@ -184,7 +238,7 @@ export function WicketAlertsButton({
 
   if (compact) {
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex flex-col items-start gap-1 sm:items-end">
         {isSubscribed ? (
           <Button
             size="sm"
@@ -217,9 +271,13 @@ export function WicketAlertsButton({
           </Button>
         )}
         {statusMessage && (
-          <span role="status" aria-live="polite" className="sr-only">
+          <p
+            role="status"
+            aria-live="polite"
+            className="max-w-xs text-[11px] leading-snug text-slate-300 sm:text-right"
+          >
             {statusMessage}
-          </span>
+          </p>
         )}
       </div>
     );

@@ -5,7 +5,15 @@ import { z } from 'zod';
 const rootEnvPath = path.resolve(import.meta.dirname, '../../../.env');
 dotenv.config({ path: rootEnvPath, override: false });
 
-const envSchema = z.object({
+const optionalNonEmptyString = z.preprocess(
+  (value) =>
+    typeof value === 'string' && value.trim() === ''
+      ? undefined
+      : value,
+  z.string().min(1).optional(),
+);
+
+export const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   CLIENT_URL: z.string().url().default('http://localhost:5173'),
   MONGODB_URI: z.string().min(1).optional(),
@@ -14,9 +22,9 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().min(1).optional(),
   GEMINI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
   GEMINI_COMMENTARY_COOLDOWN_MS: z.coerce.number().int().nonnegative().default(60_000),
-  VAPID_PUBLIC_KEY: z.string().min(1).optional(),
-  VAPID_PRIVATE_KEY: z.string().min(1).optional(),
-  VAPID_SUBJECT: z.string().min(1).optional(),
+  VAPID_PUBLIC_KEY: optionalNonEmptyString,
+  VAPID_PRIVATE_KEY: optionalNonEmptyString,
+  VAPID_SUBJECT: optionalNonEmptyString,
 });
 
 const parsed = envSchema.safeParse(process.env);

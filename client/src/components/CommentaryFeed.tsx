@@ -24,13 +24,29 @@ function getBadgeStyle(ball: BallEventData): string {
   if (ball.wicket.isWicket) {
     return 'bg-rose-500/20 text-rose-300 border-rose-500/40';
   }
-  if (ball.runs.batter === 4 || ball.runs.batter === 6) {
-    return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+  if (ball.runs.batter === 6) {
+    return 'bg-amber-400/25 text-amber-200 border-amber-400/70 shadow-sm shadow-amber-500/10';
+  }
+  if (ball.runs.batter === 4) {
+    return 'bg-amber-500/15 text-amber-200 border-amber-400/45';
   }
   if (!ball.isLegal) {
     return 'bg-slate-800 text-slate-200 border-slate-600';
   }
   return 'bg-slate-800/80 text-slate-300 border-slate-700';
+}
+
+function getEntryStyle(ball: BallEventData): string {
+  if (ball.wicket.isWicket) {
+    return 'border-rose-500/40 bg-rose-950/20';
+  }
+  if (ball.runs.batter === 6) {
+    return 'border-amber-400/55 bg-amber-500/15 shadow-sm shadow-amber-500/10';
+  }
+  if (ball.runs.batter === 4) {
+    return 'border-amber-400/30 bg-amber-500/10';
+  }
+  return 'border-slate-800/90 bg-slate-950/60';
 }
 
 export function CommentaryFeed({ balls, commentaryBySeq = {} }: CommentaryFeedProps) {
@@ -43,7 +59,7 @@ export function CommentaryFeed({ balls, commentaryBySeq = {} }: CommentaryFeedPr
             Live delivery summaries and AI commentary
           </p>
         </div>
-        <span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-300">
+        <span className="rounded-full bg-slate-800 px-2.5 py-1 tabular-nums text-xs font-medium text-slate-300">
           {balls.length} {balls.length === 1 ? 'delivery' : 'deliveries'}
         </span>
       </div>
@@ -63,21 +79,15 @@ export function CommentaryFeed({ balls, commentaryBySeq = {} }: CommentaryFeedPr
             return (
               <li
                 key={ball.seq}
-                className={`rounded-xl border p-3 transition-colors ${
-                  ball.wicket.isWicket
-                    ? 'border-rose-500/40 bg-rose-950/20'
-                    : isLatest
-                      ? 'border-emerald-500/40 bg-emerald-950/15'
-                      : 'border-slate-800/90 bg-slate-950/60'
-                }`}
+                className={`rounded-xl border p-3 transition-colors ${getEntryStyle(ball)}`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
                     <div className="flex shrink-0 flex-col items-center gap-1">
-                      <span className="rounded-md bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-200">
+                      <span className="rounded-md bg-slate-800 px-2 py-0.5 tabular-nums text-xs font-bold text-slate-200">
                         {ball.overLabel}
                       </span>
-                      <span className="text-[10px] text-slate-500">#{ball.seq}</span>
+                      <span className="tabular-nums text-[10px] text-slate-500">#{ball.seq}</span>
                     </div>
 
                     <div className="min-w-0 space-y-1">
@@ -126,7 +136,7 @@ export function CommentaryFeed({ balls, commentaryBySeq = {} }: CommentaryFeedPr
                   </div>
 
                   <span
-                    className={`shrink-0 rounded-lg border px-2.5 py-1 text-xs font-bold ${getBadgeStyle(ball)}`}
+                    className={`shrink-0 rounded-lg border px-2.5 py-1 tabular-nums text-xs font-bold ${getBadgeStyle(ball)}`}
                   >
                     {ball.wicket.isWicket ? 'W' : `${ball.runs.total}r`}
                   </span>

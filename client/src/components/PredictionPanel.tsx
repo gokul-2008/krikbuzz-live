@@ -120,7 +120,7 @@ export function PredictionPanel({
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-white">
-            <Target className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+            <Target className="h-4 w-4 text-sky-400" aria-hidden="true" />
             Next-Over Prediction
           </h2>
           <p className="mt-0.5 text-xs text-slate-400">
@@ -129,7 +129,7 @@ export function PredictionPanel({
         </div>
 
         {nextOver ? (
-          <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+          <span className="rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-300">
             Inn {nextOver.innings} • Over {nextOver.over + 1}
           </span>
         ) : (
@@ -193,9 +193,9 @@ export function PredictionPanel({
                     role="radio"
                     aria-checked={active}
                     onClick={() => setSelectedBucket(bucket)}
-                    className={`rounded-xl border px-2 py-2.5 text-center text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+                    className={`rounded-xl border px-2 py-2.5 text-center text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                       active
-                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                        ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                         : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
                     }`}
                   >

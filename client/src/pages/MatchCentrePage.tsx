@@ -209,9 +209,9 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
               tabIndex={selected ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
               onKeyDown={(e) => handleTabKeyDown(e, index)}
-              className={`rounded-lg px-2 py-2 text-center text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+              className={`rounded-lg px-2 py-2 text-center text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
                 selected
-                  ? 'bg-emerald-500 text-slate-950'
+                  ? 'bg-sky-500 text-slate-950'
                   : 'text-slate-300 hover:bg-slate-800 hover:text-white'
               }`}
             >

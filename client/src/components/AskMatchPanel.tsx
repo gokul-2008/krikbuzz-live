@@ -148,9 +148,9 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
                 stopSpeaking();
               }
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
               autoSpeak
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
                 : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-500'
             }`}
           >
@@ -185,7 +185,7 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
                   setQuestion(chip);
                   void submitQuestion(chip);
                 }}
-                className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-300 transition-colors hover:border-emerald-400 hover:text-emerald-200 disabled:opacity-50"
+                className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-300 transition-colors hover:border-sky-400 hover:text-sky-200 disabled:opacity-50"
               >
                 {chip}
               </button>
@@ -233,7 +233,7 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
               disabled={asking}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder="Ask about score, batters, overs..."
-              className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+              className="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-1 focus:ring-sky-400"
             />
             {recognitionSupported && (
               <Button
@@ -293,7 +293,7 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
                             ? stopSpeaking()
                             : speakText(item.answer, item.id)
                         }
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:border-emerald-400 hover:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:border-sky-400 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                       >
                         {speakingItemId === item.id ? (
                           <>

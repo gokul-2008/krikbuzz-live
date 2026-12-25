@@ -101,7 +101,7 @@ export function LeaderboardCard({ matchId, refreshTrigger = 0 }: LeaderboardCard
               {entries.map((entry) => (
                 <tr key={entry.userId} className="text-slate-200">
                   <td className="py-2.5 pr-2 font-bold text-amber-300">{entry.rank}</td>
-                  <td className="max-w-[130px] truncate py-2.5 pr-2 font-medium text-white lg:max-w-[200px]">
+                  <td className="max-w-[130px] truncate py-2.5 pr-2 font-medium text-white">
                     {entry.name}
                   </td>
                   <td className="py-2.5 pr-2 text-right text-slate-400">{entry.exactCount}</td>

@@ -55,7 +55,10 @@ export function CommentaryFeed({ balls, commentaryBySeq = {} }: CommentaryFeedPr
           description="Deliveries will appear here in sequence order as soon as the match begins."
         />
       ) : (
-        <ol className="space-y-2.5" aria-label="Ball-by-ball commentary">
+        <ol
+          className="h-96 space-y-2.5 overflow-y-auto pr-1 [overflow-anchor:none] sm:h-[28rem]"
+          aria-label="Ball-by-ball commentary"
+        >
           {balls.map((ball, index) => {
             const extrasLabel = formatExtrasText(ball);
             const commentary = commentaryBySeq[ball.seq];

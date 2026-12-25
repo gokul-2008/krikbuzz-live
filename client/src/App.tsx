@@ -17,7 +17,7 @@ function AppShell() {
     <div className="min-h-svh bg-slate-950 text-slate-100">
       <Header onOpenAuth={openAuth} />
 
-      <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-7 xl:max-w-7xl">
+      <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-7">
         <MatchCentrePage onOpenAuth={openAuth} />
       </main>
 

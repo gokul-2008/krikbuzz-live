@@ -186,16 +186,9 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
         </>
       )}
 
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
-        {!isOfflineCache && (
-          <div className="flex-1 empty:hidden">
-            <AdminControls match={match} />
-          </div>
-        )}
-        <div className="flex-1 empty:hidden">
-          <WicketAlertsButton matchId={match.matchId} isOfflineCache={isOfflineCache} />
-        </div>
-      </div>
+      {!isOfflineCache && <AdminControls match={match} />}
+
+      <WicketAlertsButton matchId={match.matchId} isOfflineCache={isOfflineCache} />
 
       <div
         role="tablist"
@@ -229,16 +222,16 @@ export function MatchCentrePage({ onOpenAuth }: MatchCentrePageProps) {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12">
-        <div className="flex flex-col gap-5 lg:col-span-7 xl:col-span-4">
-          <div className={`order-1 xl:order-2 ${showAsk ? 'block' : 'hidden lg:block'}`}>
+        <div className="space-y-5 lg:col-span-7">
+          <div className={showAsk ? 'block' : 'hidden lg:block'}>
             <AskMatchPanel matchId={match.matchId} onOpenAuth={onOpenAuth} />
           </div>
-          <div className={`order-2 xl:order-1 ${showFeed ? 'block' : 'hidden lg:block'}`}>
+          <div className={showFeed ? 'block' : 'hidden lg:block'}>
             <CommentaryFeed balls={balls} commentaryBySeq={commentaryBySeq} />
           </div>
         </div>
 
-        <div className="space-y-5 lg:col-span-5 xl:col-span-8 xl:grid xl:grid-cols-2 xl:items-start xl:gap-5 xl:space-y-0">
+        <div className="space-y-5 lg:col-span-5">
           <div className={showPredict ? 'space-y-5' : 'hidden space-y-5 lg:block'}>
             <PredictionPanel
               match={match}

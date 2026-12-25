@@ -11,6 +11,7 @@ import {
   seedStreamFromRest,
 } from '../src/hooks/matchStreamReducer';
 import { useMatchStream } from '../src/hooks/useMatchStream';
+import { formatVoiceTranscript } from '../src/hooks/useSpeechControls';
 import { ApiClientError } from '../src/services/apiClient';
 import * as askApi from '../src/services/askApi';
 import * as chatApi from '../src/services/chatApi';
@@ -871,7 +872,7 @@ describe('Stage 6.5: Chat, Commentary & Ask-the-Match', () => {
       });
 
       const input = screen.getByLabelText('Ask a question about this match') as HTMLInputElement;
-      expect(input.value).toBe('What is India score now');
+      expect(input.value).toBe('What is India score now?');
       // Must NOT auto-submit
       expect(askSpy).not.toHaveBeenCalled();
 
@@ -942,6 +943,28 @@ describe('Stage 6.5: Chat, Commentary & Ask-the-Match', () => {
       unmount();
       expect(rec.abort).toHaveBeenCalled();
       expect(cancelSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('appends ? to recognized question-style speech without ending punctuation while preserving existing punctuation', () => {
+      expect(formatVoiceTranscript('What is the current score')).toBe('What is the current score?');
+      expect(formatVoiceTranscript('What is the current score?')).toBe('What is the current score?');
+      expect(formatVoiceTranscript('Tell me the score.')).toBe('Tell me the score.');
+      expect(formatVoiceTranscript('Show me the score!')).toBe('Show me the score!');
+
+      const { instances } = installMockSpeechApis();
+      const askSpy = vi.spyOn(askApi, 'askMatchQuestion');
+      renderWithAuth(<AskMatchPanel matchId="demo" />);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Start voice question' }));
+      act(() => {
+        instances[0]!.onresult?.({
+          results: [{ isFinal: true, 0: { transcript: 'What is the current score' } }],
+        });
+      });
+
+      const input = screen.getByLabelText('Ask a question about this match') as HTMLInputElement;
+      expect(input.value).toBe('What is the current score?');
+      expect(askSpy).not.toHaveBeenCalled();
     });
   });
 });

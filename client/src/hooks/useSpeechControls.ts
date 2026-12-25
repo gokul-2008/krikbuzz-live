@@ -71,6 +71,20 @@ function mapRecognitionError(code: string | undefined): string {
   }
 }
 
+const QUESTION_STARTER_PATTERN =
+  /^(who|what|when|where|why|how|which|whose|whom|is|are|was|were|do|does|did|can|could|will|would|should|has|have|had)\b/i;
+
+export function formatVoiceTranscript(rawTranscript: string): string {
+  const trimmed = rawTranscript.trim();
+  if (!trimmed) {
+    return '';
+  }
+  if (/[.?!]$/.test(trimmed)) {
+    return trimmed;
+  }
+  return QUESTION_STARTER_PATTERN.test(trimmed) ? `${trimmed}?` : trimmed;
+}
+
 export interface UseSpeechControlsOptions {
   onTranscript: (transcript: string) => void;
 }
@@ -187,7 +201,7 @@ export function useSpeechControls({
         if (!lastResult || lastResult.isFinal === false) {
           return;
         }
-        const transcript = lastResult[0]?.transcript?.trim() ?? '';
+        const transcript = formatVoiceTranscript(lastResult[0]?.transcript ?? '');
         if (transcript.length > 0) {
           onTranscriptRef.current(transcript);
         }

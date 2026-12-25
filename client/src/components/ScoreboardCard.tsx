@@ -105,8 +105,9 @@ export function ScoreboardCard({
         </div>
       </div>
 
-      {currentInnings && (
-        <div className="mt-5 rounded-xl border border-slate-800/90 bg-slate-950/70 p-4">
+      <div className="mt-5 grid gap-4 lg:grid-cols-12 lg:items-stretch">
+        {currentInnings && (
+          <div className="rounded-xl border border-slate-800/90 bg-slate-950/70 p-4 lg:col-span-7 lg:p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
@@ -159,7 +160,7 @@ export function ScoreboardCard({
         </div>
       )}
 
-      <div className="mt-4">
+      <div className="lg:col-span-5 lg:rounded-xl lg:border lg:border-slate-800/90 lg:bg-slate-950/70 lg:p-4">
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
           Recent Deliveries
         </p>
@@ -178,6 +179,7 @@ export function ScoreboardCard({
             ))}
           </div>
         )}
+      </div>
       </div>
     </Card>
   );

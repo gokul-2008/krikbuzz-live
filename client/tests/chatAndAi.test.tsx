@@ -966,5 +966,152 @@ describe('Stage 6.5: Chat, Commentary & Ask-the-Match', () => {
       expect(input.value).toBe('What is the current score?');
       expect(askSpy).not.toHaveBeenCalled();
     });
+
+    it('speaks existing latest answer when Read Aloud is enabled, stops on disable, and auto-reads future answers', async () => {
+      const speakSpy = vi.fn();
+      const cancelSpy = vi.fn();
+      const resumeSpy = vi.fn();
+      const synthMock = {
+        speak: speakSpy,
+        cancel: cancelSpy,
+        resume: resumeSpy,
+        speaking: false,
+        pending: false,
+        paused: false,
+        getVoices: () => [
+          { lang: 'en-US', name: 'English US', default: true } as SpeechSynthesisVoice,
+        ],
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      };
+      Object.defineProperty(window, 'speechSynthesis', {
+        value: synthMock,
+        configurable: true,
+        writable: true,
+      });
+      class MockUtterance {
+        text: string;
+        lang = '';
+        voice: SpeechSynthesisVoice | null = null;
+        onend: (() => void) | null = null;
+        onerror: ((event?: unknown) => void) | null = null;
+        constructor(text: string) {
+          this.text = text;
+        }
+      }
+      (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = MockUtterance;
+
+      const askSpy = vi
+        .spyOn(askApi, 'askMatchQuestion')
+        .mockResolvedValueOnce({ answer: 'India is 100/2 after 12 overs.' })
+        .mockResolvedValueOnce({ answer: 'Virat Kohli hit a six.' });
+
+      renderWithAuth(<AskMatchPanel matchId="demo" />);
+
+      // Ask first question with Read Aloud off
+      fireEvent.change(screen.getByLabelText('Ask a question about this match'), {
+        target: { value: 'What is the score?' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Submit match question' }));
+      await waitFor(() => {
+        expect(screen.getByText('India is 100/2 after 12 overs.')).toBeInTheDocument();
+      });
+      expect(speakSpy).not.toHaveBeenCalled();
+
+      // Enable Read Aloud -> immediately speaks existing latest answer using English fallback voice
+      const toggleBtn = screen.getByRole('button', { name: 'Read answers aloud' });
+      fireEvent.click(toggleBtn);
+      expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
+      expect(speakSpy).toHaveBeenCalledTimes(1);
+      const firstUtterance = speakSpy.mock.calls[0]![0] as MockUtterance;
+      expect(firstUtterance.text).toBe('India is 100/2 after 12 overs.');
+      expect(firstUtterance.lang).toBe('en-US');
+      expect(cancelSpy).not.toHaveBeenCalled(); // avoided unnecessary cancel when idle
+
+      // Disable Read Aloud while speaking -> cancels speech and resets button
+      synthMock.speaking = true;
+      fireEvent.click(toggleBtn);
+      expect(toggleBtn).toHaveAttribute('aria-pressed', 'false');
+      expect(cancelSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'Listen to answer' })).toBeInTheDocument();
+
+      // Re-enable Read Aloud and ask a second question -> future answer is spoken automatically
+      synthMock.speaking = false;
+      fireEvent.click(toggleBtn);
+      expect(speakSpy).toHaveBeenCalledTimes(2);
+
+      fireEvent.change(screen.getByLabelText('Ask a question about this match'), {
+        target: { value: 'What happened last ball?' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Submit match question' }));
+      await waitFor(() => {
+        expect(screen.getByText('Virat Kohli hit a six.')).toBeInTheDocument();
+      });
+      expect(askSpy).toHaveBeenCalledTimes(2);
+      expect(speakSpy).toHaveBeenCalledTimes(3);
+      const futureUtterance = speakSpy.mock.calls[2]![0] as MockUtterance;
+      expect(futureUtterance.text).toBe('Virat Kohli hit a six.');
+    });
+
+    it('surfaces user-visible feedback on speech synthesis errors while ignoring interrupted/canceled events', async () => {
+      const speakSpy = vi.fn();
+      Object.defineProperty(window, 'speechSynthesis', {
+        value: {
+          speak: speakSpy,
+          cancel: vi.fn(),
+          speaking: false,
+          pending: false,
+          paused: false,
+          getVoices: () => [],
+        },
+        configurable: true,
+        writable: true,
+      });
+      class MockUtterance {
+        text: string;
+        lang = '';
+        onend: (() => void) | null = null;
+        onerror: ((event?: unknown) => void) | null = null;
+        constructor(text: string) {
+          this.text = text;
+        }
+      }
+      (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = MockUtterance;
+
+      vi.spyOn(askApi, 'askMatchQuestion').mockResolvedValueOnce({
+        answer: 'India needs 12 runs.',
+      });
+
+      renderWithAuth(<AskMatchPanel matchId="demo" />);
+
+      fireEvent.change(screen.getByLabelText('Ask a question about this match'), {
+        target: { value: 'How many runs needed?' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Submit match question' }));
+      await waitFor(() => {
+        expect(screen.getByText('India needs 12 runs.')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Listen to answer' }));
+      const utterance = speakSpy.mock.calls[0]![0] as MockUtterance;
+
+      // Interrupted event is ignored without showing an error
+      act(() => {
+        utterance.onerror?.({ error: 'interrupted' });
+      });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      // Speak again and trigger an actual synthesis error
+      fireEvent.click(screen.getByRole('button', { name: 'Listen to answer' }));
+      const utterance2 = speakSpy.mock.calls[1]![0] as MockUtterance;
+      act(() => {
+        utterance2.onerror?.({ error: 'synthesis-failed' });
+      });
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /Unable to read the answer aloud/i,
+      );
+      expect(screen.getByRole('button', { name: 'Listen to answer' })).toBeInTheDocument();
+    });
   });
 });

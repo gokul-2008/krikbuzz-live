@@ -55,6 +55,31 @@ function isSpeechSynthesisSupported(): boolean {
   );
 }
 
+function selectPreferredVoice(
+  voices: readonly SpeechSynthesisVoice[],
+): SpeechSynthesisVoice | null {
+  if (voices.length === 0) {
+    return null;
+  }
+  const enIn = voices.find((v) => v.lang.toLowerCase().replace('_', '-').startsWith('en-in'));
+  if (enIn) {
+    return enIn;
+  }
+  const english = voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+  if (english) {
+    return english;
+  }
+  return voices.find((v) => v.default) ?? voices[0] ?? null;
+}
+
+function cancelIfActiveOrUnsupported(synth: SpeechSynthesis): void {
+  const hasQueueFlags =
+    typeof synth.speaking === 'boolean' || typeof synth.pending === 'boolean';
+  if (!hasQueueFlags || synth.speaking || synth.pending) {
+    synth.cancel();
+  }
+}
+
 function mapRecognitionError(code: string | undefined): string {
   switch (code) {
     case 'not-allowed':
@@ -114,12 +139,36 @@ export function useSpeechControls({
   const [speakingItemId, setSpeakingItemId] = useState<number | null>(null);
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
   const unmountedRef = useRef(false);
   const onTranscriptRef = useRef(onTranscript);
 
   useEffect(() => {
     onTranscriptRef.current = onTranscript;
   }, [onTranscript]);
+
+  useEffect(() => {
+    if (!isSpeechSynthesisSupported()) {
+      return;
+    }
+    const synth = window.speechSynthesis;
+    const syncVoices = () => {
+      if (typeof synth.getVoices === 'function') {
+        voicesRef.current = synth.getVoices();
+      }
+    };
+    syncVoices();
+
+    if (typeof synth.addEventListener === 'function') {
+      synth.addEventListener('voiceschanged', syncVoices);
+      return () => {
+        if (typeof synth.removeEventListener === 'function') {
+          synth.removeEventListener('voiceschanged', syncVoices);
+        }
+      };
+    }
+    return undefined;
+  }, []);
 
   const cleanupRecognition = useCallback((mode: 'stop' | 'abort') => {
     const rec = recognitionRef.current;
@@ -144,7 +193,7 @@ export function useSpeechControls({
   const stopSpeaking = useCallback(() => {
     if (isSpeechSynthesisSupported()) {
       try {
-        window.speechSynthesis.cancel();
+        cancelIfActiveOrUnsupported(window.speechSynthesis);
       } catch {
         // Ignore synthesis cancel failures
       }
@@ -242,24 +291,47 @@ export function useSpeechControls({
       return;
     }
     try {
-      window.speechSynthesis.cancel();
+      const synth = window.speechSynthesis;
+      setVoiceError(null);
+      cancelIfActiveOrUnsupported(synth);
+
+      if (voicesRef.current.length === 0 && typeof synth.getVoices === 'function') {
+        voicesRef.current = synth.getVoices();
+      }
+
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'en-IN';
+      const preferredVoice = selectPreferredVoice(voicesRef.current);
+      if (preferredVoice) {
+        utterance.voice = preferredVoice;
+        utterance.lang = preferredVoice.lang || 'en-IN';
+      } else {
+        utterance.lang = 'en-IN';
+      }
+
       utterance.onend = () => {
         if (!unmountedRef.current) {
           setSpeakingItemId((prev) => (prev === itemId ? null : prev));
         }
       };
-      utterance.onerror = () => {
-        if (!unmountedRef.current) {
-          setSpeakingItemId((prev) => (prev === itemId ? null : prev));
+      utterance.onerror = (event) => {
+        if (unmountedRef.current) {
+          return;
+        }
+        setSpeakingItemId((prev) => (prev === itemId ? null : prev));
+        const code = (event as { error?: string } | undefined)?.error;
+        if (code !== 'interrupted' && code !== 'canceled') {
+          setVoiceError('Unable to read the answer aloud. Please check your browser audio settings.');
         }
       };
       setSpeakingItemId(itemId);
-      window.speechSynthesis.speak(utterance);
+      if (synth.paused && typeof synth.resume === 'function') {
+        synth.resume();
+      }
+      synth.speak(utterance);
     } catch {
       if (!unmountedRef.current) {
         setSpeakingItemId(null);
+        setVoiceError('Unable to read the answer aloud in this browser.');
       }
     }
   }, []);
@@ -271,7 +343,7 @@ export function useSpeechControls({
       cleanupRecognition('abort');
       if (isSpeechSynthesisSupported()) {
         try {
-          window.speechSynthesis.cancel();
+          cancelIfActiveOrUnsupported(window.speechSynthesis);
         } catch {
           // Ignore unmount cancel failures
         }

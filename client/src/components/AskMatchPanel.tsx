@@ -146,6 +146,8 @@ export function AskMatchPanel({ matchId, onOpenAuth }: AskMatchPanelProps) {
               setAutoSpeak(next);
               if (!next) {
                 stopSpeaking();
+              } else if (history.length > 0) {
+                speakText(history[0]!.answer, history[0]!.id);
               }
             }}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${

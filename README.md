@@ -287,3 +287,24 @@ krikbuzz-live/
 ## Competition Context
 
 Developed as a solo full-stack engineering submission for **India AI Open 2026 — Round 2**, built incrementally with strict TypeScript, transactional persistence, fail-closed authentication, and observable AI safeguards.
+
+---
+
+## Judge Demo Access
+
+- **Public Viewing (No Login Required):** Anyone can open the [live application](https://krikbuzz-live-1xfk.vercel.app/) to watch the live scoreboard, Over Strip, Innings Analysis charts, and ball-by-ball commentary stream in real time.
+- **FAN Account Access (Self-Service Signup):** Judges can create a `FAN` account directly from the **Sign up** modal on the live application to test over predictions, leaderboard scoring, live fan chat, Ask the Match (including Voice Ask and Read Aloud), and wicket push alert opt-in. Public signup always assigns the `FAN` role and never grants `ADMIN` privileges.
+- **ADMIN Access (Restricted):** No public demo `ADMIN` credentials are published. `ADMIN` accounts are provisioned separately by the project owner via the server CLI (`npm run admin:seed --workspace=server`), and the continuous demo match simulator (`matchId: "demo"`) already runs automatically in production.
+
+---
+
+## AI Usage Log
+
+### Runtime Application AI (Google Gemini)
+- **Integration & Model:** Uses `@google/genai` configured via `GEMINI_MODEL` (default `gemini-3.5-flash-lite`) with a `15000ms` request timeout (`AbortController`).
+- **Selective Ball Commentary (`commentaryService.ts`):** Generates live commentary asynchronously after ball commit for high-impact events (wickets, `4`/`6` boundaries, end of over, `0.1`, `INNINGS_BREAK`, `COMPLETED`), capped at `2` concurrent requests; ordinary deliveries and any `HTTP 429` (`60s` cooldown), timeout, or API error fall back to deterministic `FALLBACK` commentary.
+- **Grounded Ask the Match (`askService.ts`):** Answers fan questions using only the stored `Match` scoreboard and up to `300` `Ball` records from the current demo cycle (`seq > cycleStartSeq`), refusing unsupported questions (such as untracked striker/bowler positions) and returning a verified scoreboard fallback if Gemini is unavailable.
+- **Chat Moderation (`chatService.ts`, `geminiService.ts`):** Combines conservative local blocklist rules with Gemini `APPROVED` / `REJECTED` classification (`HTTP 422` without DB persistence or WebSocket broadcast); empty/unparseable Gemini responses reject conservatively, and Gemini outages fall back to the local blocklist.
+
+### AI-Assisted Development Tools
+- **Antigravity / AI Coding Assistance:** Used as an engineering assistant during development for debugging, code review, test authoring support, and documentation review/formatting. All architectural decisions, verification runs, and repository commits were reviewed and approved by the project author.

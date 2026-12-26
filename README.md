@@ -48,7 +48,7 @@ Krikbuzz Live solves these with:
 - **Structural Match Centre Analytics (`OverStrip.tsx`, `InningsAnalysis.tsx`, `matchAnalytics.ts`):** Interactive innings **Over Strip** integrated into the scoreboard (highlighting played, current, wicket, and next predictable overs), **Innings Analysis** charts (**Runs/Over**, **Worm**, and **Wickets** timeline with scoreboard validation and partial-history guards), and over-grouped `CommentaryFeed` with demo-cycle isolation (`mergeAndIsolateCycleBalls`).
 - **PWA & Offline Scorecard (`sw.js`, `manifest.webmanifest`, `offlineScoreboardCache.ts`):** Installable Progressive Web App that caches the app shell (network-first navigation, cache-first static assets, never caching `/api/*`, `/ws*`, or `Authorization` requests) and persists only public `{ match, scoreboard, balls, cachedAt }` snapshots for offline viewing with a stale-cache indicator.
 - **Wicket Web Push Notifications (`WicketAlertsButton.tsx`, `pushService.ts`, `pushController.ts`):** Opt-in Web Push alerts for authenticated fans using VAPID keys, strict push-provider hostname allowlisting + SSRF validation, atomic per-wicket idempotency (`matchId` + `seq`), and automatic `404`/`410` expired-subscription cleanup.
-- **Voice Ask the Match (`useSpeechControls.ts`, `AskMatchPanel.tsx`):** Browser `SpeechRecognition` / `webkitSpeechRecognition` (`en-IN`, one-shot, editable before submit) and optional `speechSynthesis` read-aloud toggle with accessible fallbacks.
+- **Voice Ask the Match (`useSpeechControls.ts`, `AskMatchPanel.tsx`):** Browser `SpeechRecognition` / `webkitSpeechRecognition` (`en-IN`, one-shot, editable before submit) and optional `speechSynthesis` Read Aloud toggle with accessible fallbacks. Read Aloud prefers an `en-IN` voice, falls back to another available English voice and then to the browser's default voice, and surfaces speech playback errors to the user.
 
 ---
 
@@ -251,12 +251,12 @@ krikbuzz-live/
 | :--- | :--- | :--- |
 | **Backend typecheck** | `npm run typecheck` | `tsc --noEmit` — **Passed** (0 errors) |
 | **Backend tests** | `npm test` | Vitest — **18 files, 152 tests passed** (unit & Supertest with mocked Mongoose/Gemini; `liveHub.test.ts` uses real `ws` sockets) |
-| **Frontend tests** | `npm --workspace=client run test` | Vitest (JSDOM) — **7 files, 48 tests passed** (mocked APIs & WebSocket) |
+| **Frontend tests** | `npm --workspace=client run test` | Vitest (JSDOM) — **7 files, 50 tests passed** (mocked APIs & WebSocket) |
 | **Frontend lint** | `npm run lint` | ESLint — **Passed** (0 errors, 0 warnings) |
 | **Production build** | `npm run build` | `server` `tsc` + `client` `tsc -b && vite build` — **Passed** |
 | **Playwright E2E** | `cd client && npx playwright test -c playwright.config.ts` | **3 E2E tests passed** (`390×844` mobile, `1280×800` desktop, API error state) prior to the structural Match Centre redesign and `WicketAlertsButton` localhost fix |
 
-> **Verification Transparency:** Automated unit/route suites mock MongoDB models and Gemini clients for determinism. Live connectivity with MongoDB Atlas (`krikbuzz_live_dev`) and `gemini-3.5-flash-lite` was verified via controlled diagnostics, while live production verification of recent post-audit edits depends on deploying the latest commits to Render and Vercel.
+> **Verification Transparency:** Automated unit/route suites mock MongoDB models and Gemini clients for determinism. Live connectivity with MongoDB Atlas (`krikbuzz_live_dev`) and `gemini-3.5-flash-lite` was verified via controlled diagnostics. Commit `032e022` has been pushed to `main`, and the Vercel deployment status is confirmed Ready with the website working.
 
 ---
 
@@ -264,11 +264,11 @@ krikbuzz-live/
 
 1. **MongoDB Atlas:** Create a dedicated production database (e.g., `/krikbuzz_live_prod` in `MONGODB_URI`) and configure Network Access for your backend host.
 2. **Backend (Render — Persistent Single Instance):**
-   - Uses [`render.yaml`](file:///C:/Users/Gokul.B/krikbuzz-live/render.yaml): `numInstances: 1`, build `npm ci && npm --workspace=server run build`, start `npm --workspace=server run start`, health check `/api/health`.
+   - Uses [render.yaml](render.yaml): `numInstances: 1`, build `npm ci && npm --workspace=server run build`, start `npm --workspace=server run start`, health check `/api/health`.
    - Configure secret environment variables in Render (`MONGODB_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, `CLIENT_URL`) and optional Web Push variables (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`).
 3. **Seed Production Admin:** Run `npm run admin:seed --workspace=server` once against the production `MONGODB_URI` using transient shell variables.
 4. **Frontend (Vercel):**
-   - Set **Root Directory** to `client` (uses [`client/vercel.json`](file:///C:/Users/Gokul.B/krikbuzz-live/client/vercel.json) SPA rewrite excluding `/api` and `/ws`, plus `Cache-Control: public, max-age=0, must-revalidate` for `/sw.js`).
+   - Set **Root Directory** to `client` (uses [client/vercel.json](client/vercel.json) SPA rewrite excluding `/api` and `/ws`, plus `Cache-Control: public, max-age=0, must-revalidate` for `/sw.js`).
    - Set **Install Command** override to `npm install` (prevents `npm install --prefix ..` workspace root lookup error when Root Directory is `client`).
    - Set `VITE_API_BASE_URL` and `VITE_WS_BASE_URL` to your Render `https://` and `wss://` URLs, and update Render's `CLIENT_URL` to match the Vercel origin.
 

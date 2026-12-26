@@ -164,7 +164,11 @@ export function CommentaryFeed({
   };
 
   return (
-    <section ref={topRef} aria-label="Ball-by-Ball Commentary" className="pt-2">
+    <section
+      ref={topRef}
+      aria-label="Ball-by-Ball Commentary"
+      className="relative [overflow-anchor:none] pt-2"
+    >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-bold text-white">Ball-by-Ball Commentary</h2>
@@ -178,7 +182,7 @@ export function CommentaryFeed({
       </div>
 
       {pendingNewBalls > 0 && (
-        <div className="mb-3 flex justify-center">
+        <div className="sticky top-20 z-10 flex h-0 items-start justify-center overflow-visible">
           <button
             type="button"
             onClick={jumpToLatest}
